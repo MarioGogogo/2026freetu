@@ -1,44 +1,39 @@
 import React from "react";
 
-const TooltipItem = ({ children, tooltipsText, position }) => {
+const POSITION_CLASSES = {
+  right: "left-full top-1/2 ml-2.5 -translate-y-1/2",
+  top: "bottom-full left-1/2 mb-2.5 -translate-x-1/2",
+  left: "right-full top-1/2 mr-2.5 -translate-y-1/2",
+  bottom: "left-1/2 top-full mt-2.5 -translate-x-1/2",
+};
+
+const ARROW_CLASSES = {
+  right: "left-[-4px] top-1/2 -translate-y-1/2",
+  top: "bottom-[-4px] left-1/2 -translate-x-1/2",
+  left: "right-[-4px] top-1/2 -translate-y-1/2",
+  bottom: "left-1/2 top-[-4px] -translate-x-1/2",
+};
+
+const TooltipItem = ({ children, tooltipsText, position = "bottom" }) => {
+  const posCls = POSITION_CLASSES[position] || POSITION_CLASSES.bottom;
+  const arrowCls = ARROW_CLASSES[position] || ARROW_CLASSES.bottom;
+
   return (
-    <div className="">
-      <div className="">
-        <div className="group relative inline-block">
-          <button className="inline-flex rounded">
-            {children}
-          </button>
-          <div
-            className={` ${
-              (position === "right" &&
-                `absolute bg-slate-200 left-full top-1/2 z-20 ml-3 -translate-y-1/2 whitespace-nowrap rounded bg-primary px-4 py-[6px] text-sm font-semibold  opacity-0 group-hover:opacity-100`) ||
-              (position === "top" &&
-                `absolute bg-slate-200 bottom-full left-1/2 z-20 mb-3 -translate-x-1/2 whitespace-nowrap rounded bg-primary px-4 py-[6px] text-sm font-semibold  opacity-0 group-hover:opacity-100`) ||
-              (position === "left" &&
-                `absolute bg-slate-200 right-full top-1/2 z-20 mr-3 -translate-y-1/2 whitespace-nowrap rounded bg-primary px-4 py-[6px] text-sm font-semibold opacity-0 group-hover:opacity-100`) ||
-              (position === "bottom" &&
-                `absolute bg-slate-200 left-1/2 top-full z-20 mt-3 -translate-x-1/2 whitespace-nowrap rounded bg-primary px-4 py-[6px] text-sm font-semibold  opacity-0 group-hover:opacity-100`)
-            }`}
-          >
-            <span
-              className={` ${
-                (position === "right" &&
-                  `absolute  left-[-3px] top-1/2 -z-10 h-2 w-2 -translate-y-1/2 rotate-45 rounded-sm bg-primary`) ||
-                (position === "top" &&
-                  `absolute  bottom-[-3px] left-1/2 -z-10 h-2 w-2 -translate-x-1/2 rotate-45 rounded-sm bg-primary`) ||
-                (position === "left" &&
-                  `absolute  right-[-3px] top-1/2 -z-10 h-2 w-2 -translate-y-1/2 rotate-45 rounded-sm bg-primary`) ||
-                (position === "bottom" &&
-                  `absolute  left-1/2 top-[-3px] -z-10 h-2 w-2 -translate-x-1/2 rotate-45 rounded-sm bg-primary`)
-              } `}
-            ></span>
-            {tooltipsText}
-          </div>
+    <div className="group relative inline-flex max-w-full items-center">
+      <span className="truncate max-w-full">{children}</span>
+      {tooltipsText ? (
+        <div
+          role="tooltip"
+          className={`pointer-events-none absolute z-30 ${posCls} max-w-xs break-all whitespace-normal rounded-xl bg-slate-900/95 dark:bg-slate-700/95 px-3 py-1.5 text-xs font-medium text-white shadow-lg ring-1 ring-white/10 opacity-0 scale-95 transition-all duration-150 group-hover:opacity-100 group-hover:scale-100`}
+        >
+          <span
+            className={`absolute ${arrowCls} -z-10 h-2 w-2 rotate-45 bg-slate-900/95 dark:bg-slate-700/95`}
+          />
+          {tooltipsText}
         </div>
-      </div>
+      ) : null}
     </div>
   );
 };
-
 
 export default TooltipItem;
