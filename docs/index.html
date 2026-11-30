@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+
+<html class="h-full bg-slate-50 antialiased" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AetherCloud 图床 &amp; 媒体 CDN 管理控制台</title>
+<!-- Tailwind CSS v3 with Plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#EEF2FF',
+              100: '#E0E7FF',
+              500: '#4F46E5',
+              600: '#4338CA',
+              700: '#3730A3',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+          boxShadow: {
+            subtle: '0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px 0 rgba(0, 0, 0, 0.02)',
+            card: '0 0 0 1px rgba(15, 23, 42, 0.05), 0 2px 8px -2px rgba(15, 23, 42, 0.05), 0 8px 16px -4px rgba(15, 23, 42, 0.04)',
+          }
+        }
+      }
+    }
+  </script>
+<!-- BEGIN: Custom Micro Styles -->
+<style data-purpose="layout-and-scroll">
+    /* Subtle custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+    /* Tab active pill effect */
+    .tab-active {
+      background: #FFFFFF;
+      color: #1E293B;
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.08), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
+    }
+  </style>
+<!-- END: Custom Micro Styles -->
+</head>
+<body class="min-h-full flex flex-col text-slate-800 selection:bg-indigo-500 selection:text-white bg-[#F8FAFC]">
+<!-- BEGIN: TopNavigationBar -->
+<header class="sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/80 backdrop-blur-md transition-colors" data-purpose="top-navigation">
+<div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+<!-- Brand & Bucket Context -->
+<div class="flex items-center gap-4">
+<a class="flex items-center gap-3 group focus:outline-none" href="#">
+<div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-blue-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 group-hover:scale-105 transition-transform duration-200">
+<!-- Cloud Icon -->
+<svg class="w-5 h-5 fill-current" viewbox="0 0 24 24">
+<path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM19 18H6c-2.21 0-4-1.79-4-4 0-2.05 1.53-3.76 3.56-3.97l1.07-.11.5-.95C8.08 7.14 9.94 6 12 6c2.62 0 4.88 1.86 5.39 4.43l.3 1.5 1.53.11c1.56.1 2.78 1.41 2.78 2.96 0 1.65-1.35 3-3 3z"></path>
+</svg>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-2">
+<span class="font-bold text-slate-900 tracking-tight text-base font-sans">AetherCloud 图床</span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-700/10 tracking-wider">ADMIN</span>
+</div>
+<p class="text-xs text-slate-500 font-normal">极客多媒体 CDN 管理系统</p>
+</div>
+</a>
+<!-- Divider -->
+<div class="hidden md:block h-5 w-px bg-slate-200"></div>
+<!-- Bucket Selector Dropdown Button -->
+<button class="hidden md:flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200/90 text-xs font-medium text-slate-700 bg-slate-50/50 hover:bg-slate-100 hover:border-slate-300 transition-colors">
+<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+<span>默认存储桶 (shanghai-oss-01)</span>
+<svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M19 9l-7 7-7-7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</button>
+</div>
+<!-- Center Search & Command Trigger -->
+<div class="hidden lg:flex items-center flex-1 max-w-md mx-6">
+<div class="relative w-full">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</div>
+<input class="w-full pl-9 pr-14 py-1.5 bg-slate-100/70 border border-transparent rounded-lg text-xs placeholder-slate-400 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all" placeholder="按文件名、URL 关键字或 IP 全局搜索... (Ctrl + K)" type="text"/>
+<kbd class="absolute right-2 top-1.5 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 rounded shadow-sm">⌘K</kbd>
+</div>
+</div>
+<!-- Right Action Items -->
+<div class="flex items-center gap-2 sm:gap-3">
+<!-- Return to Frontend -->
+<a class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors" href="#" title="返回用户前台">
+<svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span class="hidden sm:inline">返回主页</span>
+</a>
+<!-- Light/Dark Mode Switch -->
+<button class="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors" title="切换显示外观">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</button>
+<!-- Notification Bell -->
+<button class="relative p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors" title="系统告警与通知">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white"></span>
+</button>
+<div class="h-4 w-px bg-slate-200 mx-1"></div>
+<!-- User Profile Avatar & Logout -->
+<div class="flex items-center gap-2">
+<div class="flex items-center gap-2 pl-1 pr-2 py-1 rounded-full hover:bg-slate-100 transition-colors cursor-pointer">
+<div class="w-7 h-7 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 text-white flex items-center justify-center font-bold text-xs shadow-inner">
+              AD
+            </div>
+<span class="text-xs font-medium text-slate-700 hidden sm:inline">Admin User</span>
+</div>
+<!-- Direct Logout Action -->
+<button class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-colors ml-1" title="退出管理账号">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span class="hidden md:inline">登出</span>
+</button>
+</div>
+</div>
+</div>
+</header>
+<!-- END: TopNavigationBar -->
+<!-- BEGIN: MainContent -->
+<main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6" data-purpose="main-dashboard-body">
+<!-- BEGIN: QuickStatsOverview -->
+<section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" data-purpose="metrics-summary">
+<!-- Metric 1 -->
+<div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-subtle hover:border-indigo-200 hover:shadow-card transition-all">
+<div class="flex items-center justify-between">
+<span class="text-xs font-medium text-slate-500">媒体库总文件数</span>
+<span class="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="text-2xl font-bold tracking-tight text-slate-900 font-mono">57</span>
+<span class="text-xs text-slate-500 font-sans">/ 1,000 上限</span>
+</div>
+<div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+<span>存储占用 42.8 MB</span>
+<span class="text-emerald-600 font-medium">可用充足</span>
+</div>
+</div>
+<!-- Metric 2 -->
+<div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-subtle hover:border-indigo-200 hover:shadow-card transition-all">
+<div class="flex items-center justify-between">
+<span class="text-xs font-medium text-slate-500">今日外链访问流量</span>
+<span class="p-1.5 rounded-lg bg-blue-50 text-blue-600">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="text-2xl font-bold tracking-tight text-slate-900 font-mono">1.84 GB</span>
+<span class="inline-flex items-center text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">+14.2%</span>
+</div>
+<div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+<span>CDN 边缘缓存命中率</span>
+<span class="font-medium text-slate-700">98.4%</span>
+</div>
+</div>
+<!-- Metric 3 -->
+<div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-subtle hover:border-indigo-200 hover:shadow-card transition-all">
+<div class="flex items-center justify-between">
+<span class="text-xs font-medium text-slate-500">累计访问请求量 (PV)</span>
+<span class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="text-2xl font-bold tracking-tight text-slate-900 font-mono">128,490</span>
+<span class="text-xs text-slate-500">次请求</span>
+</div>
+<div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+<span>今日新增访问</span>
+<span class="text-slate-700 font-medium">+3,412 PV</span>
+</div>
+</div>
+<!-- Metric 4 -->
+<div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-subtle hover:border-indigo-200 hover:shadow-card transition-all">
+<div class="flex items-center justify-between">
+<span class="text-xs font-medium text-slate-500">安全合规与审核状态</span>
+<span class="p-1.5 rounded-lg bg-amber-50 text-amber-600">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="text-2xl font-bold tracking-tight text-amber-600 font-mono">10</span>
+<span class="text-xs text-slate-500">张待人工核验</span>
+</div>
+<div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+<span>防盗链触发拦截</span>
+<span class="text-rose-600 font-medium">已拦截 24 次</span>
+</div>
+</div>
+</section>
+<!-- END: QuickStatsOverview -->
+<!-- BEGIN: MainConsoleCard -->
+<div class="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+<!-- SubHeader Bar: Tabs & Main Primary Actions -->
+<div class="px-6 py-4 border-b border-slate-200/80 bg-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-4">
+<!-- Segmented Navigation (Mirrors original: 媒体列表 & 访问日志) -->
+<nav aria-label="Tabs" class="inline-flex p-1 rounded-xl bg-slate-200/70 border border-slate-300/40 text-xs font-medium">
+<button class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg tab-active transition-all">
+<svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>媒体列表</span>
+<span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-indigo-100 text-indigo-700">57</span>
+</button>
+<button class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>访问日志</span>
+</button>
+<button class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>内容审核</span>
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+</button>
+<button class="hidden lg:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>防盗链配置</span>
+</button>
+</nav>
+<!-- Header Actions: Batch Upload & Refresh CDN Cache -->
+<div class="flex items-center gap-2.5">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 shadow-sm transition-colors" title="刷新 CDN 全网节点缓存" type="button">
+<svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>刷新缓存</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-semibold text-white shadow-sm shadow-indigo-600/25 transition-all" type="button">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>上传图片文件</span>
+</button>
+</div>
+</div>
+<!-- Filters, Search & Bulk Actions Toolbar -->
+<div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+<!-- Left: Quick Filter Badges -->
+<div class="flex items-center flex-wrap gap-2 text-xs">
+<span class="text-slate-400 font-medium text-[11px] mr-1">审核过滤:</span>
+<button class="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 font-medium border border-indigo-200/60">全部 (57)</button>
+<button class="px-2.5 py-1 rounded-md bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition-colors">待审核 (10)</button>
+<button class="px-2.5 py-1 rounded-md bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition-colors">已过审 (46)</button>
+<button class="px-2.5 py-1 rounded-md bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80 transition-colors">已限制访问 (1)</button>
+</div>
+<!-- Right: Specific Search Input & Refresh Button -->
+<div class="flex items-center gap-2 w-full md:w-auto">
+<div class="relative flex-1 md:w-80">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</div>
+<input class="w-full pl-9 pr-20 py-1.5 text-xs rounded-lg border border-slate-200 bg-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 shadow-sm transition-all" placeholder="按文件 URL 关键词搜索..." type="text"/>
+<button class="absolute right-1 top-1 bottom-1 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-xs font-medium transition-colors">
+              搜索
+            </button>
+</div>
+<!-- Refresh Data Table -->
+<button class="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors" title="刷新表格数据">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</button>
+</div>
+</div>
+<!-- BEGIN: MediaDataTable -->
+<div class="overflow-x-auto" data-purpose="media-table-container">
+<table class="w-full text-left border-collapse" id="media-assets-table">
+<thead>
+<tr class="border-b border-slate-200 bg-slate-50/60 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
+<th class="py-3 px-4 w-10 text-center" scope="col">
+<input class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" type="checkbox"/>
+</th>
+<th class="py-3 px-3 w-16" scope="col">预览</th>
+<th class="py-3 px-4 min-w-[240px]" scope="col">文件外链与路径</th>
+<th class="py-3 px-4 min-w-[170px]" scope="col">上传 / 记录时间</th>
+<th class="py-3 px-4 min-w-[200px]" scope="col">来源 (Referer)</th>
+<th class="py-3 px-4 min-w-[150px]" scope="col">访问 IP 来源</th>
+<th class="py-3 px-4 text-center" scope="col">访问热度</th>
+<th class="py-3 px-4 text-center" scope="col">审核状态</th>
+<th class="py-3 px-4 text-center" scope="col">限制访问</th>
+<th class="py-3 px-4 text-right pr-6" scope="col">快捷操作</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-slate-100 text-xs text-slate-600 font-normal">
+<!-- Row 1: 英语句子基本结构.png -->
+<tr class="hover:bg-slate-50/80 transition-colors group">
+<td class="py-3 px-4 text-center">
+<input class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" type="checkbox"/>
+</td>
+<td class="py-3 px-3">
+<div class="relative w-12 h-12 rounded-lg bg-slate-100 overflow-hidden ring-1 ring-slate-200 flex items-center justify-center group-hover:ring-indigo-400 transition-all cursor-zoom-in">
+<img alt="英语句子基本结构缩略图" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDjH8u8CcAgaj8a6si_SmV5DdRANzwsJ5cRvWZ56Bt_CiXtCvwSQ6HbvpkLmJn1sWGugODf6VY0x8MISIoOkPRxFuiuHqkMfcYTrphD0Shrc4lqXNqFG9rQ4rn1pqX3dGfChmMINmpTpVqdsdIb66RhiNkGS6FHvWvwT1NFVEDqdV9EUHWcuiq9FpGdg2rGCgeAAVFE1bbCMkjMsWmBZK3Ym54VB-zmnt18HXAwOcg"/>
+<span class="absolute bottom-0 right-0 px-1 py-0.2 bg-black/60 text-[9px] font-mono text-white rounded-tl">PNG</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono">
+<div class="flex items-center gap-1.5 font-medium text-slate-900 group-hover:text-indigo-600 transition-colors">
+<span class="truncate max-w-xs">/rfile/英语句子基本结构.png</span>
+<!-- Copy Button -->
+<button class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-all" title="复制链接">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</button>
+</div>
+<div class="text-[11px] text-slate-400 font-sans mt-0.5 flex items-center gap-2">
+<span>1.42 MB</span>
+<span>•</span>
+<span>1440 × 900</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono text-slate-600 text-[11px]">
+<div class="text-slate-800">2026年10月19日</div>
+<div class="text-slate-400 text-[10px]">13:40:42 (刚刚)</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5 text-slate-600">
+<span class="truncate max-w-[180px] font-mono text-[11px]" title="https://tutu.llove8.dpdns.org">https://tutu.llove8.dpdns....</span>
+<a class="text-slate-400 hover:text-indigo-600" href="#" target="_blank">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</a>
+</div>
+</td>
+<td class="py-3 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] bg-slate-100 text-slate-700 border border-slate-200/80">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  154.29.150.225
+                </span>
+<div class="text-[10px] text-slate-400 mt-0.5">中国·香港 阿里云CDN</div>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-semibold font-mono bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20">
+                  24
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  未审核
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<!-- iOS Style Toggle -->
+<button aria-checked="false" class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-200 transition-colors duration-200 ease-in-out focus:outline-none" role="switch" type="button">
+<span class="translate-x-0 pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"></span>
+</button>
+</td>
+<td class="py-3 px-4 text-right pr-6 whitespace-nowrap">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50" title="复制多种格式外链 (HTML/Markdown)">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</button>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>删除</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 2: Mac初始化配置.png -->
+<tr class="hover:bg-slate-50/80 transition-colors group">
+<td class="py-3 px-4 text-center">
+<input class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" type="checkbox"/>
+</td>
+<td class="py-3 px-3">
+<div class="relative w-12 h-12 rounded-lg bg-slate-100 overflow-hidden ring-1 ring-slate-200 flex items-center justify-center group-hover:ring-indigo-400 transition-all cursor-zoom-in">
+<img alt="Mac初始化配置缩略图" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCe95aS4j4ztR-nsVm1JDsj65_zoTbz1nDOHq1-IcS8tbvfaVcDotad9kgJy_R_Tlwn74KwH8TKfVfDi4m0CqSdwLiiZmtxkKHQYEFGkIkt81ey-xvPVq_ZUwzVxq8K6VK2ZCUHAx1T28vJnRc2Hyjp1UXxls-qlZ995gABMXGET8uvYdj6K43HOYP37v8ldgIrt5RQHifsTodgFmA3A6qyY4lONx1lKWPaSEpsVHE"/>
+<span class="absolute bottom-0 right-0 px-1 py-0.2 bg-black/60 text-[9px] font-mono text-white rounded-tl">PNG</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono">
+<div class="flex items-center gap-1.5 font-medium text-slate-900 group-hover:text-indigo-600 transition-colors">
+<span class="truncate max-w-xs">/rfile/Mac初始化配置.png</span>
+<button class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-all" title="复制链接">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</button>
+</div>
+<div class="text-[11px] text-slate-400 font-sans mt-0.5 flex items-center gap-2">
+<span>890 KB</span>
+<span>•</span>
+<span>1080 × 720</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono text-slate-600 text-[11px]">
+<div class="text-slate-800">2026年10月19日</div>
+<div class="text-slate-400 text-[10px]">13:40:40</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5 text-slate-600">
+<span class="truncate max-w-[180px] font-mono text-[11px]">https://tutu.llove8.dpdns....</span>
+<a class="text-slate-400 hover:text-indigo-600" href="#" target="_blank">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</a>
+</div>
+</td>
+<td class="py-3 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] bg-slate-100 text-slate-700 border border-slate-200/80">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  154.29.150.225
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-semibold font-mono bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20">
+                  22
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  未审核
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<button class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-200 transition-colors duration-200 ease-in-out" type="button">
+<span class="translate-x-0 inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200"></span>
+</button>
+</td>
+<td class="py-3 px-4 text-right pr-6 whitespace-nowrap">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>删除</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 3: adb路径寻找.png -->
+<tr class="hover:bg-slate-50/80 transition-colors group">
+<td class="py-3 px-4 text-center">
+<input class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" type="checkbox"/>
+</td>
+<td class="py-3 px-3">
+<div class="relative w-12 h-12 rounded-lg bg-slate-100 overflow-hidden ring-1 ring-slate-200 flex items-center justify-center group-hover:ring-indigo-400 transition-all cursor-zoom-in">
+<img alt="adb路径寻找缩略图" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDKAILqjAW9TrNh_hrXRUkoTj3ts3SOW-HwW1NhODU-WW10iGFei7RJ2lQgvUVQfvTRKANHmdTezQW0vxZzBzUxzEAnnfaA4tANRMzlJtYZthNPfT4Ws9R_w69uKBVaWRThjtVIU2s-87kn32IQqfC-HvoqvflKDIrwhSaTX_63NFb-ioCPn-xAs7mw6VTcqAzPoaTsUx3yWXx5d5ul9WHtX7jWmbVV2zlXveJfyBY"/>
+<span class="absolute bottom-0 right-0 px-1 py-0.2 bg-black/60 text-[9px] font-mono text-white rounded-tl">PNG</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono">
+<div class="flex items-center gap-1.5 font-medium text-slate-900 group-hover:text-indigo-600 transition-colors">
+<span class="truncate max-w-xs">/rfile/adb路径寻找.png</span>
+<button class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-all" title="复制链接">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</button>
+</div>
+<div class="text-[11px] text-slate-400 font-sans mt-0.5 flex items-center gap-2">
+<span>620 KB</span>
+<span>•</span>
+<span>1200 × 800</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono text-slate-600 text-[11px]">
+<div class="text-slate-800">2026年10月19日</div>
+<div class="text-slate-400 text-[10px]">13:40:37</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5 text-slate-600">
+<span class="truncate max-w-[180px] font-mono text-[11px]">https://tutu.llove8.dpdns....</span>
+<a class="text-slate-400 hover:text-indigo-600" href="#" target="_blank">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</a>
+</div>
+</td>
+<td class="py-3 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] bg-slate-100 text-slate-700 border border-slate-200/80">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  154.29.150.225
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-semibold font-mono bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20">
+                  21
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  未审核
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<button class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-200 transition-colors duration-200 ease-in-out" type="button">
+<span class="translate-x-0 inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200"></span>
+</button>
+</td>
+<td class="py-3 px-4 text-right pr-6 whitespace-nowrap">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>删除</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 4: 微信图片_202610161416... -->
+<tr class="hover:bg-slate-50/80 transition-colors group">
+<td class="py-3 px-4 text-center">
+<input class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" type="checkbox"/>
+</td>
+<td class="py-3 px-3">
+<div class="relative w-12 h-12 rounded-lg bg-emerald-950 overflow-hidden ring-1 ring-slate-200 flex items-center justify-center group-hover:ring-indigo-400 transition-all cursor-zoom-in">
+<img alt="微信图片缩略图" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAhiGgJGp7hewdN4krl2N9lh2eE5Xwh3NHvREwTZtXhlg5CD3wuvhUM8-9EC6mmTCfjxMHH-XXh7tCTNRYUBPNrtzMFQrU5ZrnkZNuzSlqBQOwke1QD_K0qxq__Aut2ljvk0IeQBJMIZksRmDZwBTqDRRxNCqKy4Q5MRlE2BJkav0ZasXijwOEITprQhlJtGDyMcwD629QjcBJtO_3wgW0alI8hcXQked2Qq-ACxQI"/>
+<span class="absolute bottom-0 right-0 px-1 py-0.2 bg-black/60 text-[9px] font-mono text-white rounded-tl">PNG</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono">
+<div class="flex items-center gap-1.5 font-medium text-slate-900 group-hover:text-indigo-600 transition-colors">
+<span class="truncate max-w-xs">/rfile/微信图片_202610161416....png</span>
+<button class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-all" title="复制链接">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</button>
+</div>
+<div class="text-[11px] text-slate-400 font-sans mt-0.5 flex items-center gap-2">
+<span>2.10 MB</span>
+<span>•</span>
+<span>2048 × 1536</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono text-slate-600 text-[11px]">
+<div class="text-slate-800">2026年10月16日</div>
+<div class="text-slate-400 text-[10px]">14:20:17</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5 text-slate-600">
+<span class="truncate max-w-[180px] font-mono text-[11px]">https://tutu.llove8.dpdns....</span>
+<a class="text-slate-400 hover:text-indigo-600" href="#" target="_blank">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</a>
+</div>
+</td>
+<td class="py-3 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] bg-slate-100 text-slate-700 border border-slate-200/80">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  154.29.150.225
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-semibold font-mono bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20">
+                  9
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  未审核
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<button class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-200 transition-colors duration-200 ease-in-out" type="button">
+<span class="translate-x-0 inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200"></span>
+</button>
+</td>
+<td class="py-3 px-4 text-right pr-6 whitespace-nowrap">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>删除</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 5: task-mt85v54e13bbn.png -->
+<tr class="hover:bg-slate-50/80 transition-colors group">
+<td class="py-3 px-4 text-center">
+<input class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" type="checkbox"/>
+</td>
+<td class="py-3 px-3">
+<div class="relative w-12 h-12 rounded-lg bg-slate-900 overflow-hidden ring-1 ring-slate-200 flex items-center justify-center group-hover:ring-indigo-400 transition-all cursor-zoom-in">
+<img alt="设计切图缩略图" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAzga_S2jK86U7tRw_QpAUg-vlZnYawRwu2noqTImsDOX8sDXD938W38MhR5IeYCswGB9k-YVgeAjr-SLDYCdVDH5qDPlgm-Zmwy0k6THNUxKKwn8IwXtqjQfUICR_2ctz8anOQvxrX_72Pu-OEi_NMuQQ3gaF6NB0rxRxzTxTV6qp_WdX9r5YalVRPug1vUdU71AWhnzTcK0kP2TH-HKIJk573u4JzHWOP7LEqBMg"/>
+<span class="absolute bottom-0 right-0 px-1 py-0.2 bg-black/60 text-[9px] font-mono text-white rounded-tl">PNG</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono">
+<div class="flex items-center gap-1.5 font-medium text-slate-900 group-hover:text-indigo-600 transition-colors">
+<span class="truncate max-w-xs">/rfile/task-mt85v54e13bbn.p...</span>
+<button class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-all" title="复制链接">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</button>
+</div>
+<div class="text-[11px] text-slate-400 font-sans mt-0.5 flex items-center gap-2">
+<span>340 KB</span>
+<span>•</span>
+<span>800 × 600</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono text-slate-600 text-[11px]">
+<div class="text-slate-800">2026年8月26日</div>
+<div class="text-slate-400 text-[10px]">10:56:32</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5 text-slate-600">
+<span class="truncate max-w-[180px] font-mono text-[11px]">https://tutu.llove8.dpdns....</span>
+<a class="text-slate-400 hover:text-indigo-600" href="#" target="_blank"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></a>
+</div>
+</td>
+<td class="py-3 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] bg-slate-100 text-slate-700 border border-slate-200/80">
+<span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                  66.90.98.34
+                </span>
+<div class="text-[10px] text-slate-400 mt-0.5">美国·洛杉矶</div>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-semibold font-mono bg-slate-100 text-slate-600">
+                  1
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  未审核
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<button class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-200 transition-colors duration-200 ease-in-out" type="button">
+<span class="translate-x-0 inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200"></span>
+</button>
+</td>
+<td class="py-3 px-4 text-right pr-6 whitespace-nowrap">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>删除</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 6: task-mt86cmjp2uzbg.png -->
+<tr class="hover:bg-slate-50/80 transition-colors group">
+<td class="py-3 px-4 text-center">
+<input class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" type="checkbox"/>
+</td>
+<td class="py-3 px-3">
+<div class="relative w-12 h-12 rounded-lg bg-red-100 overflow-hidden ring-1 ring-slate-200 flex items-center justify-center group-hover:ring-indigo-400 transition-all cursor-zoom-in">
+<img alt="新年海报缩略图" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCdlb-8aWMAVm_0exug-0XV1nqBLzeZRN1rzY8A6Wp74RaXMZbVry7Px6wdHWXW_mEb77r9GgPK3Ag2KbuOrahRK4_tB_GZMwmhOYdn9XvhtBN1DZ4phC9LJnu5_nCRNEm6Zi-Aj9y6pveLXwEHcwgZpOksS5KFDrPeJwFesKykZ01dblt1YowRj3mrP2sOidjhExExl6jFIVQWe5z5SOOwhIFbllMWNgILvZREYgc"/>
+<span class="absolute bottom-0 right-0 px-1 py-0.2 bg-black/60 text-[9px] font-mono text-white rounded-tl">PNG</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono">
+<div class="flex items-center gap-1.5 font-medium text-slate-900 group-hover:text-indigo-600 transition-colors">
+<span class="truncate max-w-xs">/rfile/task-mt86cmjp2uzbg.p...</span>
+<button class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-all" title="复制链接"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+</div>
+<div class="text-[11px] text-slate-400 font-sans mt-0.5 flex items-center gap-2">
+<span>512 KB</span>
+<span>•</span>
+<span>1080 × 1080</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono text-slate-600 text-[11px]">
+<div class="text-slate-800">2026年8月26日</div>
+<div class="text-slate-400 text-[10px]">10:55:54</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5 text-slate-600">
+<span class="truncate max-w-[180px] font-mono text-[11px]">https://tutu.llove8.dpdns....</span>
+<a class="text-slate-400 hover:text-indigo-600" href="#" target="_blank"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></a>
+</div>
+</td>
+<td class="py-3 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] bg-slate-100 text-slate-700 border border-slate-200/80">
+<span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                  66.90.98.34
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-semibold font-mono bg-slate-100 text-slate-600">
+                  1
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  未审核
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<button class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-200 transition-colors duration-200 ease-in-out" type="button">
+<span class="translate-x-0 inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200"></span>
+</button>
+</td>
+<td class="py-3 px-4 text-right pr-6 whitespace-nowrap">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>删除</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 7: task-mt89dpxq123ve.png -->
+<tr class="hover:bg-slate-50/80 transition-colors group">
+<td class="py-3 px-4 text-center">
+<input class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" type="checkbox"/>
+</td>
+<td class="py-3 px-3">
+<div class="relative w-12 h-12 rounded-lg bg-orange-100 overflow-hidden ring-1 ring-slate-200 flex items-center justify-center group-hover:ring-indigo-400 transition-all cursor-zoom-in">
+<img alt="夕阳壁纸缩略图" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuATjRsBFPQbrGILy1NjcKIjFM1NJ0QCeXAyKgx0u1ZEx1mTH5D8SR479oXY1kC6XLy5QKQrRQk0Ysmh_PS7Q1ePfsEMsqBcJLrWbu8GZKmfsAOT20g9JLszgzoNrMGd9g7B9bjjVM9K1L-Ub8criwQWFk0zeDsckJ29M2-3NScKYVEVFtE6Mv9vkLBcbrTT3zNZTjEM02FN66fT9xUn98U-Sho5isfA0pZQdqz1UN4"/>
+<span class="absolute bottom-0 right-0 px-1 py-0.2 bg-black/60 text-[9px] font-mono text-white rounded-tl">PNG</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono">
+<div class="flex items-center gap-1.5 font-medium text-slate-900 group-hover:text-indigo-600 transition-colors">
+<span class="truncate max-w-xs">/rfile/task-mt89dpxq123ve.png</span>
+<button class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-all" title="复制链接"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+</div>
+<div class="text-[11px] text-slate-400 font-sans mt-0.5 flex items-center gap-2">
+<span>1.85 MB</span>
+<span>•</span>
+<span>1920 × 1080</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono text-slate-600 text-[11px]">
+<div class="text-slate-800">2026年8月26日</div>
+<div class="text-slate-400 text-[10px]">10:55:28</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5 text-slate-600">
+<span class="truncate max-w-[180px] font-mono text-[11px]">https://tutu.llove8.dpdns....</span>
+<a class="text-slate-400 hover:text-indigo-600" href="#" target="_blank"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></a>
+</div>
+</td>
+<td class="py-3 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] bg-slate-100 text-slate-700 border border-slate-200/80">
+<span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                  66.90.98.34
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-semibold font-mono bg-slate-100 text-slate-600">
+                  1
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  未审核
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<button class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-200 transition-colors duration-200 ease-in-out" type="button">
+<span class="translate-x-0 inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200"></span>
+</button>
+</td>
+<td class="py-3 px-4 text-right pr-6 whitespace-nowrap">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>删除</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 8: task-mt89vxgs2sydz.png -->
+<tr class="hover:bg-slate-50/80 transition-colors group">
+<td class="py-3 px-4 text-center">
+<input class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" type="checkbox"/>
+</td>
+<td class="py-3 px-3">
+<div class="relative w-12 h-12 rounded-lg bg-lime-100 overflow-hidden ring-1 ring-slate-200 flex items-center justify-center group-hover:ring-indigo-400 transition-all cursor-zoom-in">
+<img alt="手绘地图缩略图" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAyoeET6u2enZeCP7XKEyyGCjXLqLNhRmQjNjIyfpPy-JywQpepiZVGZaYVrGS3IAvySxY61ESgEbUaqkt4_VVWj9X18kFtnm3q3FoYRfHKW_uRjkIZGLK6FXAoObbEFX4zrg6F3o79CjgR7QRn1As28th72KSZZEZvXaV8Dzfw0nVfY6f25ZoRDDt3AuQad9I4MYP4rXMvqvte2B3-RqCS0At1ZfILhECn1eH5rlw"/>
+<span class="absolute bottom-0 right-0 px-1 py-0.2 bg-black/60 text-[9px] font-mono text-white rounded-tl">PNG</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono">
+<div class="flex items-center gap-1.5 font-medium text-slate-900 group-hover:text-indigo-600 transition-colors">
+<span class="truncate max-w-xs">/rfile/task-mt89vxgs2sydz.png</span>
+<button class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-all" title="复制链接"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+</div>
+<div class="text-[11px] text-slate-400 font-sans mt-0.5 flex items-center gap-2">
+<span>940 KB</span>
+<span>•</span>
+<span>1400 × 900</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono text-slate-600 text-[11px]">
+<div class="text-slate-800">2026年8月26日</div>
+<div class="text-slate-400 text-[10px]">10:55:01</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5 text-slate-600">
+<span class="truncate max-w-[180px] font-mono text-[11px]">https://tutu.llove8.dpdns....</span>
+<a class="text-slate-400 hover:text-indigo-600" href="#" target="_blank"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></a>
+</div>
+</td>
+<td class="py-3 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] bg-slate-100 text-slate-700 border border-slate-200/80">
+<span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                  66.90.98.34
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-semibold font-mono bg-slate-100 text-slate-600">
+                  1
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  未审核
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<button class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-200 transition-colors duration-200 ease-in-out" type="button">
+<span class="translate-x-0 inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200"></span>
+</button>
+</td>
+<td class="py-3 px-4 text-right pr-6 whitespace-nowrap">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>删除</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 9: task-mt8bfwlw4nzzj.png -->
+<tr class="hover:bg-slate-50/80 transition-colors group">
+<td class="py-3 px-4 text-center">
+<input class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" type="checkbox"/>
+</td>
+<td class="py-3 px-3">
+<div class="relative w-12 h-12 rounded-lg bg-pink-100 overflow-hidden ring-1 ring-slate-200 flex items-center justify-center group-hover:ring-indigo-400 transition-all cursor-zoom-in">
+<img alt="贺卡图片缩略图" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCrquIDoQGk5RF8MYHSV59WAtd1jcX8VueiZyu7EqM-xnR1UAnWD8jmcoevbqYJovYoxC-8zr8mQH74EnbSL-VNiw0X2LzibZsiqqnaNR8gJLBuY9nlN-frtI9J4oXPXsAKloZVfOCNk7Vpu40-KwCaG9bzH7O2ji1qQzinvoey0qa7hC-WhYKxPQP7jWwGZ4cOWAFh3_UBRYVSTnVN4wDV2YtIANBhqFFYCfowly8"/>
+<span class="absolute bottom-0 right-0 px-1 py-0.2 bg-black/60 text-[9px] font-mono text-white rounded-tl">PNG</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono">
+<div class="flex items-center gap-1.5 font-medium text-slate-900 group-hover:text-indigo-600 transition-colors">
+<span class="truncate max-w-xs">/rfile/task-mt8bfwlw4nzzj.png</span>
+<button class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-all" title="复制链接"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+</div>
+<div class="text-[11px] text-slate-400 font-sans mt-0.5 flex items-center gap-2">
+<span>780 KB</span>
+<span>•</span>
+<span>1080 × 1080</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono text-slate-600 text-[11px]">
+<div class="text-slate-800">2026年8月26日</div>
+<div class="text-slate-400 text-[10px]">10:54:35</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5 text-slate-600">
+<span class="truncate max-w-[180px] font-mono text-[11px]">https://tutu.llove8.dpdns....</span>
+<a class="text-slate-400 hover:text-indigo-600" href="#" target="_blank"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></a>
+</div>
+</td>
+<td class="py-3 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] bg-slate-100 text-slate-700 border border-slate-200/80">
+<span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                  66.90.98.34
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-semibold font-mono bg-slate-100 text-slate-600">
+                  1
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  未审核
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<button class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-200 transition-colors duration-200 ease-in-out" type="button">
+<span class="translate-x-0 inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200"></span>
+</button>
+</td>
+<td class="py-3 px-4 text-right pr-6 whitespace-nowrap">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>删除</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 10: task-mt8cu9pg5hcie.png (Demonstrating restricted access state) -->
+<tr class="hover:bg-slate-50/80 transition-colors group bg-rose-50/10">
+<td class="py-3 px-4 text-center">
+<input class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" type="checkbox"/>
+</td>
+<td class="py-3 px-3">
+<div class="relative w-12 h-12 rounded-lg bg-teal-100 overflow-hidden ring-1 ring-slate-200 flex items-center justify-center group-hover:ring-indigo-400 transition-all cursor-zoom-in">
+<img alt="数据表格图缩略图" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCsAvT6v4Rq_QVLqtY7mIo734HWvJV-7PGLzBv9Lhpo6I--m_PzFXWnwAFgK9bGTrXX0WpbgEiY_HAdVupjI4picEYpyVW1Kkqip9OGok9DWx6-G8PgDIrt47TdswpiBSPKJYyrf94BCStXF1Ho_zlNRsxXisUurTfPo-pux1ZYPALb0YE9e0qdc4kDKIZVChLpCqc5czdXs4kPORmpeb9h6X7uDIA3TDaR8wi92y0"/>
+<span class="absolute bottom-0 right-0 px-1 py-0.2 bg-black/60 text-[9px] font-mono text-white rounded-tl">PNG</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono">
+<div class="flex items-center gap-1.5 font-medium text-slate-900 group-hover:text-indigo-600 transition-colors">
+<span class="truncate max-w-xs">/rfile/task-mt8cu9pg5hcie.png</span>
+<button class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-all" title="复制链接"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+</div>
+<div class="text-[11px] text-slate-400 font-sans mt-0.5 flex items-center gap-2">
+<span>1.12 MB</span>
+<span>•</span>
+<span>1600 × 900</span>
+</div>
+</td>
+<td class="py-3 px-4 font-mono text-slate-600 text-[11px]">
+<div class="text-slate-800">2026年8月26日</div>
+<div class="text-slate-400 text-[10px]">10:54:15</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex items-center gap-1.5 text-slate-600">
+<span class="truncate max-w-[180px] font-mono text-[11px]">https://tutu.llove8.dpdns....</span>
+<a class="text-slate-400 hover:text-indigo-600" href="#" target="_blank"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></a>
+</div>
+</td>
+<td class="py-3 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] bg-slate-100 text-slate-700 border border-slate-200/80">
+<span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                  66.90.98.34
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-semibold font-mono bg-slate-100 text-slate-600">
+                  1
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  未审核
+                </span>
+</td>
+<td class="py-3 px-4 text-center">
+<!-- Switched ON: Restricted State Demo -->
+<button aria-checked="true" class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-indigo-600 transition-colors duration-200 ease-in-out" role="switch" type="button">
+<span class="translate-x-4 inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200"></span>
+</button>
+</td>
+<td class="py-3 px-4 text-right pr-6 whitespace-nowrap">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors">
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>删除</span>
+</button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- END: MediaDataTable -->
+<!-- BEGIN: TablePaginationFooter -->
+<div class="px-6 py-4 border-t border-slate-200/80 bg-white flex flex-col sm:flex-row items-center justify-between gap-4" data-purpose="pagination-bar">
+<!-- Summary details (Mirrors: 共 57 条记录 · 第 4 / 6 页) -->
+<div class="text-xs text-slate-500 flex items-center gap-2">
+<span>共 <strong class="font-semibold text-slate-900 font-mono">57</strong> 条记录</span>
+<span class="text-slate-300">•</span>
+<span>显示第 <span class="font-mono">31</span> 至 <span class="font-mono">40</span> 条</span>
+<span class="text-slate-300">•</span>
+<span>每页 10 条</span>
+</div>
+<!-- Navigation Controls -->
+<div class="flex items-center gap-2 flex-wrap">
+<!-- Prev Button -->
+<button class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:border-slate-300 shadow-sm transition-colors">
+<svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M15 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>上一页</span>
+</button>
+<!-- Numeric Pages -->
+<div class="hidden md:flex items-center gap-1 text-xs">
+<button class="w-8 h-8 rounded-lg font-medium text-slate-600 hover:bg-slate-100 flex items-center justify-center">1</button>
+<button class="w-8 h-8 rounded-lg font-medium text-slate-600 hover:bg-slate-100 flex items-center justify-center">2</button>
+<button class="w-8 h-8 rounded-lg font-medium text-slate-600 hover:bg-slate-100 flex items-center justify-center">3</button>
+<!-- Current active page (Page 4) -->
+<button aria-current="page" class="w-8 h-8 rounded-lg font-semibold bg-indigo-600 text-white shadow-sm flex items-center justify-center">4</button>
+<button class="w-8 h-8 rounded-lg font-medium text-slate-600 hover:bg-slate-100 flex items-center justify-center">5</button>
+<button class="w-8 h-8 rounded-lg font-medium text-slate-600 hover:bg-slate-100 flex items-center justify-center">6</button>
+</div>
+<!-- Next Button -->
+<button class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:border-slate-300 shadow-sm transition-colors">
+<span>下一页</span>
+<svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</button>
+<!-- Divider -->
+<div class="h-4 w-px bg-slate-200 mx-1"></div>
+<!-- Quick Jump Input -->
+<div class="flex items-center gap-1.5">
+<span class="text-xs text-slate-500">跳转至</span>
+<input class="w-12 h-8 text-center text-xs font-mono font-medium rounded-lg border border-slate-200 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500" type="text" value="4"/>
+<span class="text-xs text-slate-500">页</span>
+<button class="px-2.5 h-8 bg-indigo-50 text-indigo-700 border border-indigo-200/80 rounded-lg text-xs font-semibold hover:bg-indigo-100 transition-colors">
+              确定
+            </button>
+</div>
+</div>
+</div>
+<!-- END: TablePaginationFooter -->
+</div>
+<!-- END: MainConsoleCard -->
+<!-- BEGIN: QuickSecurityAdviceFooter -->
+<div class="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600" data-purpose="storage-compliance-banner">
+<div class="flex items-center gap-3">
+<span class="p-2 rounded-lg bg-indigo-100 text-indigo-600">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</span>
+<div>
+<span class="font-semibold text-slate-900">图床外链防盗链 (Hotlink Protection) 已开启：</span>
+<span class="text-slate-500">当前仅允许来自已授权的 Referer 域名访问高带宽原图，异常盗链请求已自动降级至 302 占位保护。</span>
+</div>
+</div>
+<a class="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-700 whitespace-nowrap self-end sm:self-center" href="#">
+<span>配置安全规则</span>
+<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+</a>
+</div>
+<!-- END: QuickSecurityAdviceFooter -->
+</main>
+<!-- END: MainContent -->
+<!-- BEGIN: InteractiveScripts -->
+<script data-purpose="toggle-interactivity">
+    // Minimal interactivity demo for access toggles
+    document.querySelectorAll('button[role="switch"]').forEach(toggle => {
+      toggle.addEventListener('click', () => {
+        const isChecked = toggle.getAttribute('aria-checked') === 'true';
+        const knob = toggle.querySelector('span');
+        
+        if (isChecked) {
+          toggle.setAttribute('aria-checked', 'false');
+          toggle.classList.remove('bg-indigo-600');
+          toggle.classList.add('bg-slate-200');
+          knob.classList.remove('translate-x-4');
+          knob.classList.add('translate-x-0');
+        } else {
+          toggle.setAttribute('aria-checked', 'true');
+          toggle.classList.add('bg-indigo-600');
+          toggle.classList.remove('bg-slate-200');
+          knob.classList.add('translate-x-4');
+          knob.classList.remove('translate-x-0');
+        }
+      });
+    });
+  </script>
+<!-- END: InteractiveScripts -->
+</body></html>

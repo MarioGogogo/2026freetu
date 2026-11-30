@@ -29,7 +29,7 @@ The app is built for Cloudflare Pages via `@cloudflare/next-on-pages`. Every API
 
 **Local dev gotcha:** routes that depend on `env.IMG`/bindings will silently degrade in plain `next dev`. The code is written to branch on `if (!env.IMG)` and still serve images by proxying `telegra.ph` directly. Meaningful testing requires deploying to Cloudflare Pages (and setting the `nodejs_compat` compatibility flag per README step 7).
 
-**Local UI preview with mock data:** setting the `USE_MOCK_DATA` env var makes `/api/admin/list`, `/api/admin/log`, and `/api/total` serve fixtures from `src/lib/mock.js` (the mock check runs before `getRequestContext()`, so it works in plain `next dev`). `USE_MOCK_DATA=empty` returns empty datasets to preview the no-data state; anything else gives 23 paginated rows. Only these three routes are mocked — `admin/ip`, `block`, `delete` are not.
+**Local UI preview with mock data:** setting the `USE_MOCK_DATA` env var makes `/api/admin/list`, `/api/admin/log`, `/api/admin/stats`, and `/api/total` serve fixtures from `src/lib/mock.js` (the mock check runs before `getRequestContext()`, so it works in plain `next dev`). `USE_MOCK_DATA=empty` returns empty datasets to preview the no-data state; anything else gives 23 paginated rows. Only these four routes are mocked — `admin/ip`, `block`, `delete` and the upload routes are not.
 
 ## Architecture
 
@@ -56,12 +56,12 @@ JWT sessions (24h), `secret` from `SECRET` env (fallback default is in `.env.exa
 - `/admin/:path*` and `/api/admin/:path*` — require `admin` role; unauthenticated → redirect to `/login` (pages) or 401 JSON (API)
 - `/api/enableauthapi/:path*` — optional guest gate, only enforced when `ENABLE_AUTH_API=true`
 
-`/api/admin/*` routes (`list`, `log`, `ip`, `block`, `delete`) query/mutate the D1 tables for the admin UI.
+`/api/admin/*` routes (`list`, `log`, `ip`, `block`, `delete`, `stats`) query/mutate the D1 tables for the admin UI. `list`/`log` accept `{ page, query, filter }` — `query` matches `url`/`ip`/`referer` via `LIKE`, `filter` is one of `all | pending | approved | blocked` (pending = rating null/0/-1, approved = 1/2, blocked = 3; the same mapping lives in `RATING_FILTERS` in `src/lib/mock.js`). `stats` returns the aggregate counts behind the dashboard's four metric cards (total images, summed `total` PV, pending/approved/blocked counts, today's and yesterday's `tgimglog` rows matched by the `Asia/Shanghai` date prefix of `time`).
 
 ### Frontend
 
 - `src/app/page.js` — public upload UI (client component, uses `react-photo-view`, `react-toastify`, FontAwesome)
-- `src/app/admin/page.js` — admin dashboard using `src/components/Table.jsx`; calls `/api/admin/*`
+- `src/app/admin/page.js` — admin dashboard (visual reference: `docs/index.html`) wrapped in a local `SessionProvider` for `useSession`; uses `src/components/Table.jsx`; calls `/api/admin/list|log|stats|block|delete` (no upload from the admin page — uploads only happen on the public home page)
 - `src/app/login/page.jsx` + `src/components/SignIn.jsx` — NextAuth sign-in
 - Styling: Tailwind CSS (`tailwind.config.js`); `src/app/layout.js` injects global CSS, Toastify/PhotoView CSS, and Google Analytics (`G-JVKEXR5XSG`).
 - Dark mode: Tailwind `darkMode: 'class'`; `src/components/ThemeToggle.jsx` toggles the `dark` class on `<html>` and persists to `localStorage.theme`.

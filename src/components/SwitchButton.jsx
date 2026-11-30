@@ -27,6 +27,7 @@ const updateRating = async (initName, rating) => {
   }
 };
 
+// iOS 风格小开关（h-5 w-9），开启 = 限制访问（rating=3）
 const Switcher = ({ initialChecked, initName = "", onRatingChange }) => {
   const [isChecked, setIsChecked] = useState(initialChecked === 3);
   const [updating, setUpdating] = useState(false);
@@ -56,40 +57,41 @@ const Switcher = ({ initialChecked, initName = "", onRatingChange }) => {
     }
   };
 
+  const disabled = !isSupported || updating;
+
   return (
     <label
       title={
         isSupported
           ? isChecked
-            ? "点击恢复访问"
+            ? "已限制访问，点击恢复"
             : "点击限制访问"
           : "仅本站托管链接支持限制访问"
       }
       className={`relative inline-flex select-none items-center ${
-        isSupported && !updating
-          ? "cursor-pointer"
-          : "cursor-not-allowed opacity-40"
-      }`}
+        disabled ? "cursor-not-allowed opacity-40" : "cursor-pointer"
+      } ${updating ? "opacity-60" : ""}`}
     >
       <input
         type="checkbox"
         name="blockSwitch"
+        role="switch"
+        aria-checked={isChecked}
         aria-label={isChecked ? "取消限制访问" : "限制访问"}
         className="sr-only"
         checked={isChecked}
         onChange={handleCheckboxChange}
-        disabled={!isSupported || updating}
+        disabled={disabled}
       />
       <span
-        className={`flex h-6 w-11 items-center rounded-full p-0.5 transition-colors duration-200 ${
-          isChecked
-            ? "bg-rose-500 shadow-inner shadow-rose-600/30"
-            : "bg-slate-300 dark:bg-slate-600"
+        aria-hidden="true"
+        className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+          isChecked ? "bg-indigo-600" : "bg-slate-200 dark:bg-slate-600"
         }`}
       >
         <span
-          className={`h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-            isChecked ? "translate-x-5" : "translate-x-0"
+          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+            isChecked ? "translate-x-4" : "translate-x-0"
           }`}
         />
       </span>

@@ -29,6 +29,8 @@ Telegraph-Image:一个部署在 **Cloudflare Pages** 上的免费图床应用。
 
 **本地开发注意:** 依赖 `env.IMG`/绑定的路由在普通 `next dev` 下会静默降级。代码中通过 `if (!env.IMG)` 分支判断,仍可直接代理 `telegra.ph` 来提供图片。有意义的测试需要部署到 Cloudflare Pages(并按 README 第 7 步设置 `nodejs_compat` 兼容性标志)。
 
+**本地 UI 预览(mock 数据):** 设置 `USE_MOCK_DATA` 环境变量后,`/api/admin/list`、`/api/admin/log`、`/api/admin/stats` 与 `/api/total` 会从 `src/lib/mock.js` 返回固定数据(mock 判断在 `getRequestContext()` 之前执行,因此在普通 `next dev` 下可用)。`USE_MOCK_DATA=empty` 返回空数据集以预览"无数据"状态;其他值返回 23 条分页数据。仅这四个路由有 mock —— `admin/ip`、`block`、`delete` 以及各上传路由没有。
+
 ## 架构
 
 ### 请求流程
@@ -54,12 +56,12 @@ JWT 会话(24 小时),`secret` 来自 `SECRET` 环境变量(回退默认值在 `
 - `/admin/:path*` 和 `/api/admin/:path*` — 要求 `admin` 角色;未认证 → 重定向到 `/login`(页面)或返回 401 JSON(API)
 - `/api/enableauthapi/:path*` — 可选的访客门控,仅在 `ENABLE_AUTH_API=true` 时生效
 
-`/api/admin/*` 路由(`list`、`log`、`ip`、`block`、`delete`)查询/修改 D1 表以供管理后台使用。
+`/api/admin/*` 路由(`list`、`log`、`ip`、`block`、`delete`、`stats`)查询/修改 D1 表以供管理后台使用。`list`/`log` 接受 `{ page, query, filter }` —— `query` 通过 `LIKE` 匹配 `url`/`ip`/`referer`;`filter` 取值为 `all | pending | approved | blocked`(pending = rating 为 null/0/-1,approved = 1/2,blocked = 3;同一映射也定义在 `src/lib/mock.js` 的 `RATING_FILTERS` 中)。`stats` 返回仪表盘四张统计卡片所需的聚合数据(图片总数、`total` 累计 PV、pending/approved/blocked 数量、按 `time` 的 `Asia/Shanghai` 日期前缀匹配出的今日/昨日 `tgimglog` 条数)。
 
 ### 前端
 
 - `src/app/page.js` — 公开上传界面(客户端组件,使用 `react-photo-view`、`react-toastify`、FontAwesome)
-- `src/app/admin/page.js` — 管理后台仪表盘,使用 `src/components/Table.jsx`;调用 `/api/admin/*`
+- `src/app/admin/page.js` — 管理后台仪表盘(视觉参考:`docs/index.html`),局部包裹 `SessionProvider` 以使用 `useSession`;使用 `src/components/Table.jsx`;调用 `/api/admin/list|log|stats|block|delete`(后台不提供上传,上传仅在公开首页进行)
 - `src/app/login/page.jsx` + `src/components/SignIn.jsx` — NextAuth 登录
 - 样式:Tailwind CSS(`tailwind.config.js`);`src/app/layout.js` 注入全局 CSS、Toastify/PhotoView CSS 以及 Google Analytics(`G-JVKEXR5XSG`)。
 

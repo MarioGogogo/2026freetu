@@ -4,6 +4,25 @@
 
 const hasData = process.env.USE_MOCK_DATA !== 'empty';
 
+// 与 /api/admin/list、/api/admin/log 中的 SQL 条件保持一致
+export const RATING_FILTERS = {
+  pending: (r) => r.rating === 0 || r.rating === -1 || r.rating == null,
+  approved: (r) => r.rating === 1 || r.rating === 2,
+  blocked: (r) => r.rating === 3,
+};
+
+function matchesQuery(row, query) {
+  if (!query) return true;
+  const q = query.toLowerCase();
+  return [row.url, row.ip, row.referer].some((v) => String(v || '').toLowerCase().includes(q));
+}
+
+function paginate(rows, page) {
+  const total = rows.length;
+  const start = page * 10;
+  return { data: rows.slice(start, start + 10), total };
+}
+
 const imgPool = [
   'https://images.unsplash.com/photo-1518791841217-8f162f1e1131?w=400',
   'https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=400',
@@ -39,20 +58,18 @@ function buildLog(count) {
 const ALL_LIST = buildList(23);
 const ALL_LOG = buildLog(23);
 
-export function mockList(page, query) {
+export function mockList(page, query, filter = 'all') {
   let rows = ALL_LIST;
-  if (query) rows = ALL_LIST.filter(r => r.url.includes(query));
-  const total = rows.length;
-  const start = page * 10;
-  return { data: rows.slice(start, start + 10), total };
+  rows = rows.filter((r) => matchesQuery(r, query));
+  if (filter !== 'all' && RATING_FILTERS[filter]) rows = rows.filter(RATING_FILTERS[filter]);
+  return paginate(rows, page);
 }
 
-export function mockLog(page, query) {
+export function mockLog(page, query, filter = 'all') {
   let rows = ALL_LOG;
-  if (query) rows = ALL_LOG.filter(r => r.url.includes(query));
-  const total = rows.length;
-  const start = page * 10;
-  return { data: rows.slice(start, start + 10), total };
+  rows = rows.filter((r) => matchesQuery(r, query));
+  if (filter !== 'all' && RATING_FILTERS[filter]) rows = rows.filter(RATING_FILTERS[filter]);
+  return paginate(rows, page);
 }
 
 export function mockEnabled() {
@@ -61,4 +78,25 @@ export function mockEnabled() {
 
 export function mockTotal() {
   return hasData ? ALL_LIST.length : 0;
+}
+
+// /api/admin/stats 的本地 mock，字段与线上返回保持一致
+export function mockStats() {
+  if (!hasData) {
+    return {
+      totalImages: 0, totalViews: 0, pendingReview: 0, approved: 0, blocked: 0,
+      todayViews: 0, yesterdayViews: 0, totalLogs: 0,
+    };
+  }
+  const countBy = (pred) => ALL_LIST.filter(pred).length;
+  return {
+    totalImages: ALL_LIST.length,
+    totalViews: ALL_LIST.reduce((acc, r) => acc + r.total, 0),
+    pendingReview: countBy(RATING_FILTERS.pending),
+    approved: countBy(RATING_FILTERS.approved),
+    blocked: countBy(RATING_FILTERS.blocked),
+    todayViews: 18,
+    yesterdayViews: 14,
+    totalLogs: ALL_LOG.length,
+  };
 }
