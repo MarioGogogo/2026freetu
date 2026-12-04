@@ -21,6 +21,19 @@ module.exports = {
           purple: '#af52de',
           indigo: '#5856d6',
         },
+        // pixdrop 极简图床设计稿色板（Figma Make）
+        frog: {
+          DEFAULT: '#9bd23c',
+          soft: '#e4f4c2',
+          deep: '#5e9a1e',
+        },
+        ink: '#1f3a14',
+        moss: '#6f7f5c',
+        cream: '#fbf7ea',
+        line: '#e9e2c8',
+        sky: '#6ab4f5',
+        sun: '#fbc843',
+        blush: '#f7a08f',
       },
       boxShadow: {
         glass: '0 8px 32px 0 rgba(0, 0, 0, 0.08)',

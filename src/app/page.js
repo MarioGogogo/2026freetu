@@ -1,996 +1,871 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
-import { signOut } from "next-auth/react"
-import { ToastContainer } from "react-toastify";
-import { toast } from "react-toastify";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { signIn, signOut } from "next-auth/react";
 import Link from "next/link";
-import LoadingOverlay from "@/components/LoadingOverlay";
-import ThemeToggle from "@/components/ThemeToggle";
-import { compressImage } from '@/lib/compress';
+import { compressImage } from "@/lib/compress";
 
-// 上传通道显示名映射
-const CHANNEL_LABELS = {
-  r2: 'Cloudflare R2',
-  tgchannel: 'TG_Channel',
-  tg: 'TG(会失效)',
-  '58img': '58img',
-};
+// 上传卡片数据结构对齐 Figma 设计稿（pixdrop 极简首页）
+// item: { id, name, file, previewUrl, originalSize, finalSize, compressed, quality, progress, done, error, url }
+// progress 阶段划分：0-35 压缩阶段（动画），35-100 真实 XHR 上传进度
 
-// 文件类型徽章渐变色
-const EXT_GRADIENTS = {
-  PNG: 'from-sky-400 to-indigo-500',
-  JPG: 'from-amber-400 to-rose-500',
-  JPEG: 'from-amber-400 to-rose-500',
-  GIF: 'from-emerald-400 to-teal-500',
-  WEBP: 'from-violet-400 to-fuchsia-500',
-};
+const COLORS = ["#9bd23c", "#6ab4f5", "#fbc843", "#f7a08f", "#5e9a1e"];
 
-const fmtMB = (bytes) => {
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-};
+function formatSize(b) {
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / 1024 / 1024).toFixed(2)} MB`;
+}
 
-const getExt = (file) => (file.name.split('.').pop() || '').toUpperCase().slice(0, 4);
-
-// 剪贴板图片统一命名：每次粘贴生成唯一文件名，避免同名文件被去重逻辑过滤
-let clipboardFileSeq = 0;
-const CLIPBOARD_EXT_MAP = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/gif': 'gif',
-  'image/webp': 'webp',
-  'image/svg+xml': 'svg',
-  'image/bmp': 'bmp',
-};
-
-const clipboardFileName = (type = 'image/png') => {
-  const ext = CLIPBOARD_EXT_MAP[type] || (type.split('/')[1] || 'png').replace('+', '.');
-  clipboardFileSeq += 1;
-  return `clipboard-${Date.now()}-${String(clipboardFileSeq).padStart(3, '0')}.${ext}`;
-};
-
-// 从 paste 事件的 clipboardData 中提取所有图片文件
-const extractClipboardFiles = (clipboardData) => {
-  const files = [];
-  const items = clipboardData?.items || [];
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    if (item.kind === 'file' && item.type.startsWith('image/')) {
-      const original = item.getAsFile();
-      if (original) {
-        files.push(new File([original], clipboardFileName(original.type), {
-          type: original.type,
-          lastModified: Date.now(),
-        }));
-      }
-    }
-  }
-  return files;
-};
-
-const LoginButton = ({ onClick, href, children }) => {
-  const cls = "inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-apple-blue hover:bg-apple-blueHover text-white text-xs font-semibold tracking-wide shadow-sm shadow-blue-500/30 transition transform active:scale-95";
-  if (href) {
-    return <Link href={href} className={cls}>{children}</Link>;
-  }
-  return (
-    <button onClick={onClick} className={cls} type="button">
-      {children}
-    </button>
-  );
-};
+function randomKey() {
+  return Math.random().toString(36).slice(2, 10);
+}
 
 export default function Home() {
-  const [selectedFiles, setSelectedFiles] = useState([]);
-  const [uploadedImages, setUploadedImages] = useState([]);
-  const [uploadedFilesNum, setUploadedFilesNum] = useState(0);
-  const [selectedImage, setSelectedImage] = useState(null); // 选中的放大图片
-  const [activeTab, setActiveTab] = useState('preview');
-  const [uploading, setUploading] = useState(false);
-  const [IP, setIP] = useState('');
-  const [Total, setTotal] = useState('?');
-  const [selectedOption, setSelectedOption] = useState('r2'); // 上传通道
-  const [uploadMode, setUploadMode] = useState('original'); // original=原图上传 compress=压缩上传
-  const [quality, setQuality] = useState(80); // 压缩质量百分比
+  const [items, setItems] = useState([]);
+  const [dragging, setDragging] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+  // 默认值与设计稿一致；localStorage 仅在客户端 effect 中读取（Next 服务端预渲染无 window）
+  const [compress, setCompress] = useState(true);
+  const [quality, setQuality] = useState(50);
+  const [toasts, setToasts] = useState([]);
   const [isAuthapi, setisAuthapi] = useState(false);
-  const [Loginuser, setLoginuser] = useState('');
-  const [fileMeta, setFileMeta] = useState({}); // 文件名 -> { dims, compressedSize }
-
-  const parentRef = useRef(null);
-  const albumInputRef = useRef(null);
-  const cameraInputRef = useRef(null);
-  const fileInputRef = useRef(null);
-  const addFilesRef = useRef(null); // 供全局 paste 监听调用，避免闭包过期
-  const thumbUrlsRef = useRef({}); // 文件名 -> 本地预览 objectURL
-
-  let headers = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36",
-  }
+  const [Loginuser, setLoginuser] = useState("");
+  const [selectedImage, setSelectedImage] = useState(null); // 放大预览的图片 URL
+  const inputRef = useRef(null);
+  const dragDepth = useRef(0);
+  const previewUrlsRef = useRef([]); // 全部本地预览 objectURL，卸载时统一释放
 
   useEffect(() => {
-    ip();
-    getTotal();
-    isAuth();
+    setCompress(localStorage.getItem("pixdrop:compress") !== "0");
+    const savedQuality = Number(localStorage.getItem("pixdrop:quality"));
+    if (savedQuality >= 10 && savedQuality <= 100) setQuality(savedQuality);
   }, []);
 
-  // 压缩模式下懒计算真实压缩后体积（防抖），用于对比条
   useEffect(() => {
-    if (uploadMode !== 'compress' || selectedFiles.length === 0) return;
-    const timer = setTimeout(async () => {
-      for (const f of selectedFiles) {
-        const compressed = await compressImage(f, { quality: quality / 100 });
-        setFileMeta(prev => ({
-          ...prev,
-          [f.name]: { ...(prev[f.name] || {}), compressedSize: compressed.size },
-        }));
-      }
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [uploadMode, quality, selectedFiles]);
+    localStorage.setItem("pixdrop:compress", compress ? "1" : "0");
+  }, [compress]);
+  useEffect(() => {
+    localStorage.setItem("pixdrop:quality", String(quality));
+  }, [quality]);
 
-  // 读取图片原始尺寸
-  const loadDims = (file) => {
-    if (!file.type.startsWith('image/')) return;
-    const url = URL.createObjectURL(file);
-    const img = new window.Image();
-    img.onload = () => {
-      setFileMeta(prev => ({
-        ...prev,
-        [file.name]: { ...(prev[file.name] || {}), dims: `${img.naturalWidth} × ${img.naturalHeight}` },
-      }));
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => URL.revokeObjectURL(url);
-    img.src = url;
-  };
+  const showToast = useCallback((msg) => {
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t.slice(-2), { id, msg, leaving: false }]);
+    window.setTimeout(() => setToasts((t) => t.map((x) => (x.id === id ? { ...x, leaving: true } : x))), 1900);
+    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2200);
+  }, []);
 
-  const ip = async () => {
-    try {
-      const res = await fetch(`/api/ip`, {
-        method: "GET",
-        headers: { 'Content-Type': 'application/json' }
-      });
-      const data = await res.json();
-      setIP(data.ip);
-    } catch (error) {
-      console.error('请求出错:', error);
-    }
-  };
-
-  const isAuth = async () => {
+  const isAuth = useCallback(async () => {
     try {
       const res = await fetch(`/api/enableauthapi/isauth`, {
         method: "GET",
-        headers: { 'Content-Type': 'application/json' }
+        headers: { "Content-Type": "application/json" },
       });
       if (res.ok) {
         const data = await res.json();
-        setisAuthapi(true)
-        setLoginuser(data.role)
+        setisAuthapi(true);
+        setLoginuser(data.role);
       } else {
-        setisAuthapi(false)
-        setSelectedOption("58img")
+        setisAuthapi(false);
       }
     } catch (error) {
-      console.error('请求出错:', error);
+      console.error("请求出错:", error);
     }
-  };
+  }, []);
 
-  const getTotal = async () => {
-    try {
-      const res = await fetch(`/api/total`, {
-        method: "GET",
-        headers: { 'Content-Type': 'application/json' }
-      });
-      const data = await res.json();
-      setTotal(data.total);
-    } catch (error) {
-      console.error('请求出错:', error);
-    }
-  }
+  useEffect(() => {
+    isAuth();
+  }, [isAuth]);
 
-  const addFiles = (incoming) => {
-    const filtered = Array.from(incoming).filter(file =>
-      !selectedFiles.find(selFile => selFile.name === file.name) &&
-      !uploadedImages.find(upImg => upImg.name === file.name));
-    filtered.forEach((file) => {
-      loadDims(file);
-      // 入队即生成本地预览 blob URL，上传前也能看到缩略图
-      if ((file.type.startsWith('image/') || file.type.startsWith('video/')) && !thumbUrlsRef.current[file.name]) {
-        thumbUrlsRef.current[file.name] = URL.createObjectURL(file);
-      }
-    });
-    setSelectedFiles([...selectedFiles, ...filtered]);
-  };
-
-  const revokeThumb = (file) => {
-    const url = thumbUrlsRef.current[file.name];
-    if (url) {
-      URL.revokeObjectURL(url);
-      delete thumbUrlsRef.current[file.name];
-    }
-  };
-
-  // 卸载时释放全部预览 blob URL
+  // 卸载时释放全部本地预览 blob URL
   useEffect(() => {
     return () => {
-      Object.values(thumbUrlsRef.current).forEach(url => URL.revokeObjectURL(url));
-      thumbUrlsRef.current = {};
+      previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      previewUrlsRef.current = [];
     };
   }, []);
 
-  const handleFileChange = (event) => {
-    addFiles(event.target.files);
-    event.target.value = ''; // 允许重复选择同一文件
-  };
-
-  // 全局监听粘贴事件：页面任意位置 Ctrl/Cmd+V 即可添加剪贴板图片
-  useEffect(() => {
-    addFilesRef.current = addFiles;
-  });
-
-  useEffect(() => {
-    const onWindowPaste = (event) => {
-      const files = extractClipboardFiles(event.clipboardData);
-      if (files.length > 0) addFilesRef.current?.(files);
-    };
-    window.addEventListener('paste', onWindowPaste);
-    return () => window.removeEventListener('paste', onWindowPaste);
+  // 单个卡片进度更新（保持单调递增，未完成时不越过 99.5）
+  const bumpProgress = useCallback((id, p) => {
+    setItems((prev) =>
+      prev.map((it) => (it.id === id ? { ...it, progress: Math.max(it.progress, Math.min(p, 99.5)) } : it)),
+    );
   }, []);
 
-  const handleClear = () => {
-    selectedFiles.forEach(revokeThumb);
-    setSelectedFiles([]);
-    setFileMeta({});
-  };
-
-  const getTotalSizeInMB = (files) => {
-    const totalSizeInBytes = Array.from(files).reduce((acc, file) => acc + file.size, 0);
-    return (totalSizeInBytes / (1024 * 1024)).toFixed(2);
-  };
-
-  const getMeta = (file) => fileMeta[file.name] || {};
-
-  // 真实节省百分比
-  const savingPct = (file) => {
-    const m = getMeta(file);
-    if (!m.compressedSize || m.compressedSize >= file.size) return 0;
-    return Math.round((1 - m.compressedSize / file.size) * 1000) / 10;
-  };
-
-  // 底部 Dock 汇总体积（压缩模式取压缩后体积）
-  const optimizedBytes = selectedFiles.reduce(
-    (acc, f) => acc + (uploadMode === 'compress' ? (getMeta(f).compressedSize ?? f.size) : f.size), 0);
-
-  const handleUpload = async (file = null) => {
-    setUploading(true);
-
-    const filesToUpload = file ? [file] : selectedFiles;
-
-    if (filesToUpload.length === 0) {
-      toast.error('请选择要上传的文件');
-      setUploading(false);
-      return;
-    }
-
-    const formFieldName = selectedOption === "tencent" ? "media" : "file";
-    let successCount = 0;
-
-    try {
-      for (const file of filesToUpload) {
-        let fileToUpload = file;
-        if (uploadMode === 'compress') {
-          fileToUpload = await compressImage(file, { quality: quality / 100 });
-        }
-
-        const formData = new FormData();
-
-        formData.append(formFieldName, fileToUpload);
-
-        try {
-          const targetUrl = selectedOption === "tgchannel" || selectedOption === "r2"
-            ? `/api/enableauthapi/${selectedOption}`
-            : `/api/${selectedOption}`;
-
-          const response = await fetch(targetUrl, {
-            method: 'POST',
-            body: formData,
-            headers: headers
-          });
-
-          if (response.ok) {
-            const result = await response.json();
-
-            fileToUpload.url = result.url;
-
-            // 更新 uploadedImages 和 selectedFiles
-            setUploadedImages((prevImages) => [...prevImages, fileToUpload]);
-            setSelectedFiles((prevFiles) => prevFiles.filter(f => f !== file));
-            revokeThumb(file); // 移出队列后释放本地预览
-            successCount++;
-          } else {
-            // 尝试从响应中提取错误信息
-            let errorMsg;
-            try {
-              const errorData = await response.json();
-              errorMsg = errorData.message || `上传 ${file.name} 图片时出错`;
-            } catch (jsonError) {
-              errorMsg = `上传 ${file.name} 图片时发生未知错误`;
-            }
-
-            switch (response.status) {
-              case 400:
-                toast.error(`请求无效: ${errorMsg}`);
-                break;
-              case 403:
-                toast.error(`无权限访问资源: ${errorMsg}`);
-                break;
-              case 404:
-                toast.error(`资源未找到: ${errorMsg}`);
-                break;
-              case 500:
-                toast.error(`服务器错误: ${errorMsg}`);
-                break;
-              case 401:
-                toast.error(`未授权: ${errorMsg}`);
-                break;
-              default:
-                toast.error(`上传 ${file.name} 图片时出错: ${errorMsg}`);
-            }
+  // XHR 上传以获得真实进度回调
+  const uploadXhr = useCallback((blob, targetUrl, onProgress) => {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", targetUrl);
+      const fd = new FormData();
+      fd.append("file", blob, blob.name);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) onProgress(e.loaded / e.total);
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            const result = JSON.parse(xhr.responseText);
+            if (!result.url) throw new Error("接口未返回链接");
+            resolve(result.url);
+          } catch (err) {
+            reject(err);
           }
-        } catch (error) {
-          toast.error(`上传 ${file.name} 图片时出错`);
+        } else {
+          let errorMsg = `HTTP ${xhr.status}`;
+          try {
+            errorMsg = JSON.parse(xhr.responseText).message || errorMsg;
+          } catch (e) {
+            /* 忽略非 JSON 响应 */
+          }
+          reject(new Error(errorMsg));
         }
-      }
+      };
+      xhr.onerror = () => reject(new Error("网络错误"));
+      xhr.send(fd);
+    });
+  }, []);
 
-      setUploadedFilesNum(uploadedFilesNum + successCount);
-      toast.success(`已成功上传 ${successCount} 张图片`);
+  // 单个文件的上传流水线：压缩（可选）→ XHR 上传 → 完成
+  const uploadItem = useCallback(
+    async (id, file, willCompress, q, authed) => {
+      const targetUrl = authed ? "/api/enableauthapi/r2" : "/api/58img";
+      let toUpload = file;
 
-    } catch (error) {
-      console.error('上传过程中出现错误:', error);
-      toast.error('上传错误');
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  // 剪贴板上传：点击按钮主动读取系统剪贴板中的图片加入队列
-  const handleClipboardUpload = async () => {
-    if (!navigator.clipboard?.read) {
-      toast.error('当前浏览器不支持读取剪贴板，请直接按 Ctrl+V 粘贴');
-      return;
-    }
-    try {
-      const clipboardItems = await navigator.clipboard.read();
-      const files = [];
-      for (const clipboardItem of clipboardItems) {
-        const imageType = clipboardItem.types.find(t => t.startsWith('image/'));
-        if (imageType) {
-          const blob = await clipboardItem.getType(imageType);
-          files.push(new File([blob], clipboardFileName(imageType), {
-            type: imageType,
-            lastModified: Date.now(),
-          }));
+      try {
+        if (willCompress) {
+          // 压缩阶段：进度动画在 35% 以下缓动（设计稿同款节奏）
+          const timer = window.setInterval(() => {
+            setItems((prev) =>
+              prev.map((it) =>
+                it.id === id && !it.done && !it.error && it.progress < 34
+                  ? { ...it, progress: Math.min(34, it.progress + 1.5 + Math.random() * 3) }
+                  : it,
+              ),
+            );
+          }, 140);
+          try {
+            toUpload = await compressImage(file, { quality: q / 100 });
+          } finally {
+            window.clearInterval(timer);
+          }
+          setItems((prev) =>
+            prev.map((it) => (it.id === id ? { ...it, finalSize: toUpload.size, name: toUpload.name } : it)),
+          );
+        } else {
+          setItems((prev) => prev.map((it) => (it.id === id ? { ...it, finalSize: file.size } : it)));
         }
+
+        const url = await uploadXhr(toUpload, targetUrl, (ratio) => bumpProgress(id, 35 + ratio * 64));
+        setItems((prev) => prev.map((it) => (it.id === id ? { ...it, progress: 100, done: true, url } : it)));
+        showToast(`已成功上传 ${toUpload.name}`);
+      } catch (err) {
+        setItems((prev) => prev.map((it) => (it.id === id ? { ...it, error: true } : it)));
+        showToast(`上传 ${file.name} 失败：${err?.message || "未知错误"}`);
       }
-      if (files.length === 0) {
-        toast.error('剪贴板中没有图片，请先复制一张图片再试');
+    },
+    [uploadXhr, bumpProgress, showToast],
+  );
+
+  // 重试失败的卡片
+  const retryItem = useCallback(
+    (id) => {
+      const target = items.find((it) => it.id === id);
+      if (!target) return;
+      setItems((prev) => prev.map((it) => (it.id === id ? { ...it, error: false, progress: 0 } : it)));
+      uploadItem(id, target.file, target.compressed, target.quality, isAuthapi);
+    },
+    [items, uploadItem, isAuthapi],
+  );
+
+  // 入队即上传（设计稿行为：拖入/粘贴/选择后卡片立即出现并开始上传）
+  const handleFiles = useCallback(
+    (files) => {
+      if (!files) return;
+      const imgs = Array.from(files).filter((f) => f.type.startsWith("image/"));
+      if (!imgs.length) {
+        showToast("仅支持图片文件");
         return;
       }
-      addFiles(files);
-      toast.success(`已从剪贴板添加 ${files.length} 张图片，点击下方按钮开始上传`);
-    } catch (err) {
-      if (err?.name === 'NotAllowedError') {
-        toast.error('剪贴板读取被拒绝，请授权剪贴板权限后重试，或直接按 Ctrl+V 粘贴');
-      } else {
-        console.error('读取剪贴板失败:', err);
-        toast.error('读取剪贴板失败，请直接按 Ctrl+V 粘贴');
+      imgs.forEach((f, i) =>
+        window.setTimeout(() => {
+          const id = randomKey();
+          const previewUrl = URL.createObjectURL(f);
+          previewUrlsRef.current.push(previewUrl);
+          const item = {
+            id,
+            name: f.name || "paste.png",
+            file: f,
+            previewUrl,
+            originalSize: f.size,
+            finalSize: null,
+            compressed: compress,
+            quality,
+            progress: 0,
+            done: false,
+            error: false,
+            url: "",
+          };
+          setItems((prev) => [item, ...prev]);
+          uploadItem(id, f, compress, quality, isAuthapi);
+        }, i * 120),
+      );
+    },
+    [compress, quality, isAuthapi, uploadItem, showToast],
+  );
+
+  // 全局粘贴 / 拖拽监听（设计稿同款交互：全页拖入高亮，logo 跳动）
+  useEffect(() => {
+    const onPaste = (e) => {
+      if (loginOpen) return;
+      const files = Array.from(e.clipboardData?.files ?? []);
+      if (files.length) {
+        e.preventDefault();
+        handleFiles(files);
       }
-    }
-  };
+    };
+    const onEnter = (e) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      dragDepth.current++;
+      setDragging(true);
+    };
+    const onOver = (e) => e.preventDefault();
+    const onLeave = () => {
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0) setDragging(false);
+    };
+    const onDrop = (e) => {
+      e.preventDefault();
+      dragDepth.current = 0;
+      setDragging(false);
+      handleFiles(e.dataTransfer?.files ?? null);
+    };
+    window.addEventListener("paste", onPaste);
+    window.addEventListener("dragenter", onEnter);
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("dragenter", onEnter);
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, [handleFiles, loginOpen]);
 
-  const handleDrop = (event) => {
-    event.preventDefault();
-    const files = event.dataTransfer.files;
-
-    if (files.length > 0) {
-      addFiles(files);
-    }
-  };
-
-  const handleDragOver = (event) => {
-    event.preventDefault();
-  };
-
-  const handleRemoveImage = (index) => {
-    const target = selectedFiles[index];
-    if (target) revokeThumb(target);
-    setSelectedFiles(selectedFiles.filter((_, idx) => idx !== index));
-  };
-
-  const handleCopy = async (text) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success(`链接复制成功`);
-    } catch (err) {
-      toast.error("链接复制失败")
-    }
-  };
-
-  const handleCopyCode = async () => {
-    const codeElements = parentRef.current.querySelectorAll('code');
-    const values = Array.from(codeElements).map(code => code.textContent);
-    try {
-      await navigator.clipboard.writeText(values.join("\n"));
-      toast.success(`链接复制成功`);
-
-    } catch (error) {
-      toast.error(`链接复制失败\n${error}`)
-    }
-  }
-
-  const handlerenderImageClick = (imageUrl) => {
-    setSelectedImage(imageUrl);
-  };
-
-  const renderFile = (data, index) => {
-    if (data.type.startsWith('image/')) {
-      return (
-        <img
-          key={`image-${index}`}
-          src={data.url}
-          alt={`Uploaded ${index}`}
-          className="object-cover w-24 h-24 rounded-2xl ring-1 ring-black/10 dark:ring-white/10 flex-shrink-0 cursor-pointer transition hover:ring-2 hover:ring-blue-500/60"
-          onClick={() => handlerenderImageClick(data.url)}
-        />
-      );
-    } else if (data.type.startsWith('video/')) {
-      return (
-        <video
-          key={`video-${index}`}
-          src={data.url}
-          className="object-cover w-24 h-24 rounded-2xl ring-1 ring-black/10 dark:ring-white/10 flex-shrink-0"
-          controls
-        >
-          Your browser does not support the video tag.
-        </video>
-      );
-    } else {
-      return (
-        <div className="w-24 h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800 flex items-center justify-center text-[10px] text-slate-500 flex-shrink-0 break-all p-1">
-          {data.name}
-        </div>
-      );
-    }
-  };
-
-  const renderTabContent = () => {
-    switch (activeTab) {
-      case 'preview':
-        return (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {uploadedImages.map((data, index) => (
-              <div key={index} className="ios-card-glass rounded-2xl p-4 shadow-ios-card flex items-start gap-3.5">
-                {renderFile(data, index)}
-                <div className="flex flex-col justify-center flex-1 min-w-0">
-                  {[
-                    { text: data.url, onClick: () => handleCopy(data.url) },
-                    { text: `![${data.name}](${data.url})`, onClick: () => handleCopy(`![${data.name}](${data.url})`) },
-                    { text: `<a href="${data.url}" target="_blank"><img src="${data.url}"></a>`, onClick: () => handleCopy(`<a href="${data.url}" target="_blank"><img src="${data.url}"></a>`) },
-                    { text: `[img]${data.url}[/img]`, onClick: () => handleCopy(`[img]${data.url}[/img]`) },
-                  ].map((item, i) => (
-                    <input
-                      key={`input-${i}`}
-                      readOnly
-                      value={item.text}
-                      onClick={item.onClick}
-                      className="px-3 my-1 py-1.5 rounded-lg bg-white/70 dark:bg-slate-800/80 border border-black/5 dark:border-white/10 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500/40 cursor-pointer truncate"
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        );
-      case 'htmlLinks':
-        return (
-          <div ref={parentRef} className="ios-card-glass rounded-2xl p-4 shadow-ios-card cursor-pointer" onClick={handleCopyCode}>
-            {uploadedImages.map((data, index) => (
-              <div key={index} className="mb-2">
-                <code className="break-all text-xs text-slate-600 dark:text-slate-300">{`<img src="${data.url}" alt="${data.name}" />`}</code>
-              </div>
-            ))}
-          </div>
-        );
-      case 'markdownLinks':
-        return (
-          <div ref={parentRef} className="ios-card-glass rounded-2xl p-4 shadow-ios-card cursor-pointer" onClick={handleCopyCode}>
-            {uploadedImages.map((data, index) => (
-              <div key={index} className="mb-2">
-                <code className="break-all text-xs text-slate-600 dark:text-slate-300">{`![${data.name}](${data.url})`}</code>
-              </div>
-            ))}
-          </div>
-        );
-      case 'bbcodeLinks':
-        return (
-          <div ref={parentRef} className="ios-card-glass rounded-2xl p-4 shadow-ios-card cursor-pointer" onClick={handleCopyCode}>
-            {uploadedImages.map((data, index) => (
-              <div key={index} className="mb-2">
-                <code className="break-all text-xs text-slate-600 dark:text-slate-300">{`[img]${data.url}[/img]`}</code>
-              </div>
-            ))}
-          </div>
-        );
-      case 'viewLinks':
-        return (
-          <div ref={parentRef} className="ios-card-glass rounded-2xl p-4 shadow-ios-card cursor-pointer" onClick={handleCopyCode}>
-            {uploadedImages.map((data, index) => (
-              <div key={index} className="mb-2">
-                <code className="break-all text-xs text-slate-600 dark:text-slate-300">{`${data.url}`}</code>
-              </div>
-            ))}
-          </div>
-        );
-      default:
-        return null;
-    }
-  };
-
-  const handleSelectChange = (e) => {
-    setSelectedOption(e.target.value);
+  const copy = (text, label) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    showToast(`已复制${label}`);
   };
 
   const handleSignOut = () => {
-    signOut({ callbackUrl: '/' });
+    signOut({ callbackUrl: "/" });
   };
+
+  const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+  const hasItems = items.length > 0;
 
   const renderButton = () => {
+    const cls =
+      "rounded-full border-2 border-ink bg-frog px-5 py-1.5 text-sm font-semibold text-ink shadow-[0_3px_0_#1f3a14] transition hover:-translate-y-0.5 hover:shadow-[0_5px_0_#1f3a14] active:translate-y-[2px] active:shadow-[0_1px_0_#1f3a14]";
     if (!isAuthapi) {
-      return <LoginButton href="/login">登录</LoginButton>;
+      return (
+        <button onClick={() => setLoginOpen(true)} className={cls} type="button">
+          登录
+        </button>
+      );
     }
     switch (Loginuser) {
-      case 'user':
-        return <LoginButton onClick={handleSignOut}>登出</LoginButton>;
-      case 'admin':
-        return <LoginButton href="/admin">管理</LoginButton>;
+      case "user":
+        return (
+          <button onClick={handleSignOut} className={cls} type="button">
+            登出
+          </button>
+        );
+      case "admin":
+        return (
+          <Link href="/admin" className={cls}>
+            管理
+          </Link>
+        );
       default:
-        return <LoginButton href="/login">登录</LoginButton>;
+        return (
+          <button onClick={() => setLoginOpen(true)} className={cls} type="button">
+            登录
+          </button>
+        );
     }
-  };
-
-  // 队列文件卡片（纵向布局，一行两列）
-  const renderQueueCard = (file, index) => {
-    const meta = getMeta(file);
-    const saving = savingPct(file);
-    const hasCompressed = meta.compressedSize !== undefined && uploadMode === 'compress';
-    const ext = getExt(file);
-    const grad = EXT_GRADIENTS[ext] || 'from-slate-400 to-slate-500';
-    const thumbUrl = thumbUrlsRef.current[file.name] || null;
-
-    return (
-      <article key={index} className="relative ios-card-glass rounded-2xl p-4 shadow-ios-card transition duration-200 hover:shadow-glass-hover flex flex-col">
-        {/* 移除按钮（悬浮右上角） */}
-        <button
-          aria-label="移除当前文件"
-          className="absolute top-2.5 right-2.5 z-10 p-1.5 rounded-full bg-white/80 dark:bg-slate-900/70 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition shadow-sm"
-          type="button"
-          onClick={() => handleRemoveImage(index)}
-        >
-          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path d="M6 18L18 6M6 6l12 12" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path>
-          </svg>
-        </button>
-
-        {/* 顶部：预览图 */}
-        <div className="w-full h-44 rounded-xl overflow-hidden bg-slate-100/70 dark:bg-slate-800/60 ring-1 ring-black/5 dark:ring-white/10 mb-3 flex items-center justify-center">
-          {file.type.startsWith('image/') && thumbUrl ? (
-            <img
-              src={thumbUrl}
-              alt={`预览 ${file.name}`}
-              className="w-full h-full object-cover cursor-pointer transition duration-300 hover:scale-[1.03]"
-              onClick={() => handlerenderImageClick(thumbUrl)}
-            />
-          ) : file.type.startsWith('video/') && thumbUrl ? (
-            <video src={thumbUrl} className="w-full h-full object-cover" controls>
-              Your browser does not support the video tag.
-            </video>
-          ) : (
-            <div className={`w-full h-full bg-gradient-to-tr ${grad} flex items-center justify-center text-white font-bold shadow-inner`}>
-              <span className="text-base tracking-wider">{ext || 'FILE'}</span>
-            </div>
-          )}
-        </div>
-
-        {/* 中部：文件名 + 状态徽章 */}
-        <div className="flex items-center gap-2 min-w-0">
-          <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate flex-1">
-            {file.name}
-          </h4>
-          {uploadMode === 'compress' ? (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 whitespace-nowrap">
-              {hasCompressed ? (saving > 0 ? `节省 ${saving}%` : '保留原样') : '计算中…'}
-            </span>
-          ) : (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 whitespace-nowrap">
-              {fmtMB(file.size)}
-            </span>
-          )}
-        </div>
-
-        {/* 底部：尺寸 + 格式说明 */}
-        <p className="text-xs text-slate-400 mt-1 truncate">
-          {meta.dims ? `${meta.dims} · ` : ''}
-          {uploadMode === 'compress' ? '智能转换为 WebP' : '保留原始格式'}
-        </p>
-
-        {/* 压缩前后体积直观对比条（压缩模式） */}
-        {hasCompressed && saving > 0 && (
-          <div className="w-full mt-3 bg-slate-100/70 dark:bg-slate-800/60 p-2.5 rounded-xl border border-black/5 dark:border-white/5 space-y-1.5">
-            <div className="flex items-center justify-between text-xs font-medium">
-              <span className="text-slate-400 line-through">原 {fmtMB(file.size)}</span>
-              <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
-                <span>新 {fmtMB(meta.compressedSize)}</span>
-                <svg className="w-3 h-3 text-emerald-500" fill="currentColor" viewBox="0 0 20 20">
-                  <path clipRule="evenodd" d="M16.707 10.293a1 1 0 010 1.414l-6 6a1 1 0 01-1.414 0l-6-6a1 1 0 111.414-1.414L9 14.586V3a1 1 0 012 0v11.586l4.293-4.293a1 1 0 011.414 0z" fillRule="evenodd"></path>
-                </svg>
-              </span>
-            </div>
-            <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden flex">
-              <div className="bg-emerald-500 h-full rounded-full transition-all duration-500" style={{ width: `${100 - saving}%` }}></div>
-              <div className="bg-slate-300 dark:bg-slate-600 h-full opacity-40" style={{ width: `${saving}%` }}></div>
-            </div>
-            <div className="flex justify-between text-[10px] text-slate-400">
-              <span>压缩后体积占比 ({(100 - saving).toFixed(1)}%)</span>
-              <span>已减免 {fmtMB(file.size - meta.compressedSize)}</span>
-            </div>
-          </div>
-        )}
-      </article>
-    );
   };
 
   return (
-    <div className="relative min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased selection:bg-blue-500/20 selection:text-blue-600 overflow-x-hidden">
-      {/* 动态背景光晕 */}
-      <div aria-hidden="true" className="fixed inset-0 pointer-events-none -z-10 overflow-hidden">
-        <div className="absolute -top-[20%] left-1/2 -translate-x-1/2 w-[720px] h-[520px] bg-gradient-to-tr from-sky-200/50 via-indigo-100/40 to-pink-200/35 dark:from-blue-900/20 dark:via-purple-900/15 dark:to-slate-900/0 rounded-full blur-3xl opacity-80"></div>
-        <div className="absolute top-[45%] -left-[10%] w-[500px] h-[450px] bg-gradient-to-r from-emerald-100/40 via-teal-100/30 to-blue-100/20 dark:from-emerald-950/20 dark:to-transparent rounded-full blur-3xl opacity-70"></div>
-        <div className="absolute bottom-0 -right-[10%] w-[540px] h-[540px] bg-gradient-to-l from-violet-200/30 via-indigo-100/20 to-transparent dark:from-indigo-950/25 dark:to-transparent rounded-full blur-3xl opacity-70"></div>
-      </div>
+    <div className="pixdrop-root relative min-h-screen overflow-x-hidden bg-cream text-ink">
+      <div className="dot-grid pointer-events-none fixed inset-0" />
+      <div
+        className={`pointer-events-none fixed left-1/2 top-[32%] h-[560px] w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl transition-all duration-700 ${
+          dragging ? "scale-125 opacity-80" : "scale-100 opacity-50"
+        }`}
+        style={{
+          background:
+            "radial-gradient(circle at 30% 35%, #d9f0a3, transparent 60%), radial-gradient(circle at 72% 55%, #bfe0fb, transparent 55%), radial-gradient(circle at 45% 82%, #fde3b0, transparent 55%)",
+        }}
+      />
 
-      {/* 顶部导航 */}
-      <header className="sticky top-0 z-40 ios-backdrop-blur bg-white/60 dark:bg-slate-900/60 border-b border-black/[0.04] dark:border-white/[0.08] transition-colors">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          {/* Logo 与主标题 */}
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-md shadow-blue-500/25 text-white ring-2 ring-white/60 dark:ring-white/20">
-              <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
-                <path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"></path>
-              </svg>
-            </div>
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
-                图床
-                <span className="text-[10px] tracking-wide uppercase px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold border border-blue-500/20">Pro</span>
-              </h1>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-0.5 hidden sm:block">极致轻盈 · 极速分发</p>
-            </div>
-          </div>
-          {/* 右侧控制区 */}
-          <div className="flex items-center space-x-3">
-            {/* 接口快速状态胶囊 */}
-            <div className="hidden md:flex items-center space-x-1.5 px-3 py-1 rounded-full bg-slate-200/50 dark:bg-slate-800/60 border border-black/[0.04] dark:border-white/10 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span>{CHANNEL_LABELS[selectedOption]} 极速就绪</span>
-            </div>
-            <ThemeToggle />
-            {renderButton()}
-          </div>
+      {/* Header */}
+      <header className="relative z-10 mx-auto flex max-w-5xl items-center justify-between px-6 py-5">
+        <div className="flex items-center gap-2">
+          <img
+            src="/logo.png"
+            alt=""
+            className="h-10 w-10 -rotate-6 transition-transform hover:rotate-6 hover:scale-110"
+          />
+          <span className="text-[17px] font-bold tracking-tight">pixdrop</span>
         </div>
+        {renderButton()}
       </header>
 
-      {/* 主内容 */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 pb-36">
-        <ToastContainer />
-
-        {/* 上传配置与环境信息 */}
-        <section aria-label="上传配置与环境信息" className="mb-6 ios-card-glass rounded-2xl p-4 sm:p-5 shadow-ios-card">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            {/* 左侧：基础状态统计 */}
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="inline-block w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-                <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">图片或视频上传中台</h2>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span>文件限额 <strong className="text-slate-700 dark:text-slate-200 font-medium">5 MB</strong></span>
-                <span>·</span>
-                <span>全站托管 <strong className="text-blue-600 dark:text-blue-400 font-medium">{Total}</strong> 张媒体</span>
-                <span>·</span>
-                <span>客户端 IP: <code className="px-1.5 py-0.5 rounded bg-slate-200/60 dark:bg-slate-800 font-mono text-[11px]">{IP}</code></span>
-              </p>
-              {uploadMode === 'compress' && (
-                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 pt-0.5">
-                  <span className="whitespace-nowrap">压缩质量 {quality}%</span>
-                  <input
-                    type="range"
-                    min="10"
-                    max="100"
-                    step="5"
-                    value={quality}
-                    onChange={(e) => setQuality(Number(e.target.value))}
-                    className="w-40 accent-blue-500 cursor-pointer"
-                  />
-                </div>
-              )}
-            </div>
-            {/* 右侧：通道切换与上传模式 */}
-            <div className="flex flex-wrap items-center gap-3">
-              {/* 上传通道选择器 */}
-              <div className="flex items-center gap-2 bg-slate-100/80 dark:bg-slate-800/80 p-1 rounded-xl border border-black/5 dark:border-white/5 text-xs">
-                <label className="text-slate-500 dark:text-slate-400 font-medium pl-2" htmlFor="storage-node">通道:</label>
-                <select
-                  className="bg-transparent border-0 py-0.5 pl-1 pr-6 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-0 cursor-pointer"
-                  id="storage-node"
-                  value={selectedOption}
-                  onChange={handleSelectChange}
-                >
-                  <option value="r2">Cloudflare R2</option>
-                  <option value="tgchannel">TG_Channel</option>
-                  <option value="tg">TG(会失效)</option>
-                  <option value="58img">58img</option>
-                </select>
-              </div>
-              {/* iOS 原生风分段控制器 */}
-              <div aria-label="上传模式" className="inline-flex p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 border border-black/5 dark:border-white/5" role="tablist">
-                <button
-                  aria-selected={uploadMode === 'original'}
-                  className={`px-3.5 py-1 text-xs rounded-lg transition ${uploadMode === 'original'
-                    ? 'font-semibold bg-white dark:bg-slate-700 text-apple-blue dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-white'}`}
-                  role="tab"
-                  type="button"
-                  onClick={() => setUploadMode('original')}
-                >
-                  原图上传
-                </button>
-                <button
-                  aria-selected={uploadMode === 'compress'}
-                  className={`px-3.5 py-1 text-xs rounded-lg transition ${uploadMode === 'compress'
-                    ? 'font-semibold bg-white dark:bg-slate-700 text-apple-blue dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-white'}`}
-                  role="tab"
-                  type="button"
-                  onClick={() => setUploadMode('compress')}
-                >
-                  压缩上传
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 拖拽与点击选取区域 */}
-        <section aria-label="拖拽与点击选取区域" className="mb-8">
+      {/* Main */}
+      <main
+        className={`relative z-10 mx-auto flex max-w-5xl flex-col items-center px-6 transition-all duration-700 ${
+          hasItems ? "pt-4" : "pt-[9vh]"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          className={`group relative w-full max-w-xl rounded-[30px] p-[2px] outline-none transition-all duration-500 focus-visible:ring-4 focus-visible:ring-frog/40 ${
+            dragging ? "scale-[1.04]" : "hover:scale-[1.01]"
+          }`}
+        >
           <div
-            className="relative group ios-card-glass rounded-3xl p-8 sm:p-12 text-center border-2 border-dashed border-blue-400/40 hover:border-blue-500/80 transition-all duration-300 cursor-pointer overflow-hidden shadow-glass hover:shadow-glass-hover"
-            onDrop={handleDrop}
-            onDragOver={handleDragOver}
-            onClick={() => albumInputRef.current?.click()}
+            className={`zone-border absolute inset-0 rounded-[30px] transition-opacity duration-500 ${
+              dragging ? "opacity-100" : "opacity-0 group-hover:opacity-70"
+            }`}
+          />
+          <div
+            className={`relative flex flex-col items-center justify-center rounded-[28px] border-2 bg-white/90 backdrop-blur transition-all duration-500 ${
+              hasItems ? "py-8" : "py-14"
+            } ${
+              dragging
+                ? "border-transparent shadow-2xl shadow-frog/30"
+                : "border-dashed border-line shadow-[0_12px_40px_-16px_rgba(31,58,20,0.18)]"
+            }`}
           >
-            {/* 背景微光脉冲 */}
-            <div className="absolute inset-0 bg-gradient-to-b from-blue-500/[0.03] to-transparent pointer-events-none group-hover:from-blue-500/[0.07] transition-colors"></div>
-            <LoadingOverlay loading={uploading} />
-            <div className="relative z-10 flex flex-col items-center">
-              {/* iOS 图标徽章容器 */}
-              <div className="w-20 h-20 mb-5 rounded-3xl bg-gradient-to-b from-white to-slate-100 dark:from-slate-800 dark:to-slate-900 shadow-md flex items-center justify-center text-apple-blue group-hover:scale-105 ios-spring-transition border border-white/60 dark:border-white/10">
-                <svg className="w-10 h-10 transition-transform group-hover:-translate-y-1 duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6"></path>
-                </svg>
-              </div>
-              <h3 className="text-base sm:text-lg font-semibold text-slate-800 dark:text-white mb-1.5">
-                拖拽图片至此，或轻触开始上传
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mb-6">
-                {uploadMode === 'compress'
-                  ? `已开启 WebP/AVIF 智能视觉无损压缩算法，在保证超高画质的同时可显著节约高达 75% 存储与下行带宽`
-                  : '支持图片与视频文件，可按 Ctrl+V 直接粘贴截图，或点击「剪贴板上传」读取系统剪贴板；多选批量上传，自动生成多种格式外链'}
-              </p>
-              {/* 快速选取药丸快捷入口 */}
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
-                <button
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-apple-blue text-white text-xs font-medium shadow-md shadow-blue-500/20 hover:bg-apple-blueHover transition"
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); albumInputRef.current?.click(); }}
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path>
-                  </svg>
-                  <span>选取相册图片</span>
-                </button>
-                <button
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-200/70 dark:bg-slate-800/80 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition"
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); handleClipboardUpload(); }}
-                >
-                  <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 9h4m-4 4h2" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path>
-                  </svg>
-                  <span>剪贴板上传</span>
-                </button>
-                <button
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-200/70 dark:bg-slate-800/80 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition"
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); cameraInputRef.current?.click(); }}
-                >
-                  <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path>
-                  </svg>
-                  <span>拍摄拍照</span>
-                </button>
-                <button
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-200/70 dark:bg-slate-800/80 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition"
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}
-                >
-                  <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path>
-                  </svg>
-                  <span>选取文件</span>
-                </button>
-              </div>
-            </div>
-          </div>
-          {/* 隐藏文件选择器：相册 / 拍照 / 任意文件 */}
-          <input ref={albumInputRef} type="file" className="hidden" onChange={handleFileChange} multiple accept="image/*" />
-          <input ref={cameraInputRef} type="file" className="hidden" onChange={handleFileChange} accept="image/*" capture="environment" />
-          <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileChange} multiple />
-        </section>
-
-        {/* 压缩效果与预备队列 */}
-        {selectedFiles.length > 0 && (
-          <section aria-label="压缩效果与预备队列" className="space-y-4">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <span>智能压缩对比清单</span>
-                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${uploadMode === 'compress'
-                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                  : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'}`}>
-                  {uploadMode === 'compress' ? '已启用极致减负' : '已启用原图保留'}
-                </span>
-              </h3>
-              {uploadMode === 'compress' && selectedFiles.some(f => savingPct(f) > 0) && (
-                <span className="text-xs text-slate-400">
-                  平均减少 {(selectedFiles.reduce((acc, f) => acc + savingPct(f), 0) / selectedFiles.length).toFixed(1)}%
-                </span>
+            <div className="relative mb-4">
+              {dragging && (
+                <>
+                  <span className="ripple absolute inset-2 rounded-full bg-frog/50" />
+                  <span className="ripple absolute inset-2 rounded-full bg-sky/40" style={{ animationDelay: "0.5s" }} />
+                </>
               )}
+              <img
+                src="/logo.png"
+                alt=""
+                draggable={false}
+                className={`relative transition-all duration-500 ${hasItems ? "h-20 w-20" : "h-28 w-28"} ${
+                  dragging ? "hop scale-110" : "float-y group-hover:scale-105"
+                }`}
+              />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {selectedFiles.map((file, index) => renderQueueCard(file, index))}
-            </div>
-          </section>
-        )}
+            <p className="text-lg font-bold tracking-tight text-ink">{dragging ? "松开，交给我！" : "拖入、粘贴或点击上传"}</p>
+            <p className="mt-2 flex items-center gap-1.5 text-sm text-moss">
+              PNG · JPG · GIF · WebP · SVG
+              <span className="mx-1 h-3 w-px bg-line" />
+              <kbd className="rounded-md border border-line bg-frog-soft/60 px-1.5 py-0.5 font-mono text-[11px] text-frog-deep">
+                {isMac ? "⌘" : "Ctrl"} V
+              </kbd>
+            </p>
+          </div>
+        </button>
 
-        {/* 上传结果与外链复制 */}
-        {uploadedImages.length > 0 && (
-          <section aria-label="上传结果" className="mt-8 space-y-4">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <span>上传成功</span>
-                <span className="px-2 py-0.5 rounded-full bg-apple-green/10 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold">
-                  {uploadedImages.length} 张媒体
-                </span>
-              </h3>
-              <span className="text-xs text-slate-400">点击链接即可复制</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 px-1" role="tablist">
-              {[
-                { key: 'preview', label: 'Preview' },
-                { key: 'htmlLinks', label: 'HTML' },
-                { key: 'markdownLinks', label: 'Markdown' },
-                { key: 'bbcodeLinks', label: 'BBCode' },
-                { key: 'viewLinks', label: 'Links' },
-              ].map(tab => (
-                <button
-                  key={tab.key}
-                  role="tab"
-                  aria-selected={activeTab === tab.key}
-                  type="button"
-                  onClick={() => setActiveTab(tab.key)}
-                  className={`px-3.5 py-1.5 text-xs rounded-full transition ${activeTab === tab.key
-                    ? 'bg-apple-blue text-white font-semibold shadow-sm shadow-blue-500/30'
-                    : 'bg-slate-200/70 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-300/80 dark:hover:bg-slate-700'}`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-            {renderTabContent()}
+        <CompressSwitch on={compress} onChange={setCompress} quality={quality} onQuality={setQuality} />
+
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            handleFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+
+        {hasItems && (
+          <section className="mt-8 grid w-full grid-cols-1 gap-4 pb-20 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((it) => (
+              <UploadCard
+                key={it.id}
+                item={it}
+                onCopy={copy}
+                onRetry={retryItem}
+                onOpen={setSelectedImage}
+              />
+            ))}
           </section>
         )}
       </main>
 
-      {/* 上传结果放大预览 */}
+      {loginOpen && (
+        <LoginModal
+          onClose={() => setLoginOpen(false)}
+          onSuccess={() => {
+            setLoginOpen(false);
+            showToast("登录成功");
+            isAuth();
+          }}
+          onError={(msg) => showToast(msg)}
+        />
+      )}
+
+      {/* 图片放大预览 */}
       {selectedImage && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setSelectedImage(null)}>
-          <div className="relative flex flex-col items-center justify-between">
+        <div
+          className="fixed inset-0 z-40 grid place-items-center bg-ink/40 p-6 backdrop-blur-sm"
+          onClick={() => setSelectedImage(null)}
+        >
+          <div className="relative">
             <button
-              className="absolute top-2 right-2 bg-red-500 text-white rounded-full w-8 h-8 flex items-center justify-center z-10"
+              type="button"
+              aria-label="关闭"
               onClick={() => setSelectedImage(null)}
+              className="absolute -top-3 -right-3 z-10 grid h-8 w-8 place-items-center rounded-full border-2 border-ink bg-white text-ink shadow-[0_2px_0_#1f3a14] transition hover:-translate-y-0.5"
             >
-              &times;
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
             </button>
-            <img
-              src={selectedImage}
-              alt="Selected"
-              className="object-contain max-w-full max-h-[85vh] rounded-2xl shadow-2xl"
-            />
+            <img src={selectedImage} alt="预览" className="max-h-[85vh] max-w-full rounded-2xl border-2 border-ink shadow-[0_6px_0_#1f3a14]" />
           </div>
         </div>
       )}
 
-      {/* 快捷上传操作栏 */}
-      <aside aria-label="快捷上传操作栏" className="fixed bottom-6 inset-x-4 max-w-xl md:max-w-2xl mx-auto z-40 pointer-events-none">
-        <div className="pointer-events-auto ios-backdrop-blur bg-white/80 dark:bg-slate-900/80 p-2 sm:p-2.5 rounded-full shadow-dock border border-white/60 dark:border-white/10 flex items-center justify-between gap-3">
-          {/* 已选数量和体积摘要 */}
-          <div className="pl-4 flex items-center gap-2 min-w-0">
-            <div className="w-2.5 h-2.5 rounded-full bg-apple-blue animate-ping flex-shrink-0"></div>
-            <div className="text-xs truncate">
-              <span className="font-semibold text-slate-900 dark:text-white">已选 {selectedFiles.length} 张</span>
-              <span className="text-slate-400 mx-1">/</span>
-              <span className="text-slate-500 dark:text-slate-400 font-medium">
-                {uploadMode === 'compress' ? '优化后' : '共'} {fmtMB(optimizedBytes)}
+      {/* Toasts: top-right, slide in from the right */}
+      <div className="pointer-events-none fixed right-5 top-5 z-50 flex flex-col items-end gap-2">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            className={`${
+              t.leaving ? "toast-out" : "toast-in"
+            } flex items-center gap-2.5 rounded-2xl border-2 border-ink bg-white py-2.5 pl-2.5 pr-4 text-sm font-medium text-ink shadow-[0_4px_0_#1f3a14]`}
+          >
+            <span className="grid h-6 w-6 place-items-center rounded-full bg-frog">
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="#1f3a14" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 12l5 5L20 7" />
+              </svg>
+            </span>
+            {t.msg}
+          </div>
+        ))}
+      </div>
+
+      {/* 页脚（设计稿无页脚，保留合规声明并沿用设计语言） */}
+      <footer className="relative z-10 pb-10 pt-4 text-center text-xs text-moss">
+        <p>Copyright © 2024 All rights reserved. 请勿上传违反中国法律的图片，违者后果自负。</p>
+        <p className="mt-1.5">
+          基于 Cloudflare Pages ·{" "}
+          <Link
+            className="font-semibold text-frog-deep hover:underline"
+            href="https://github.com/x-dr/telegraph-Image"
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            GitHub Telegraph-Image
+          </Link>
+        </p>
+      </footer>
+    </div>
+  );
+}
+
+function CompressSwitch({ on, onChange, quality, onQuality }) {
+  return (
+    <div
+      className={`mt-5 w-full max-w-sm overflow-hidden border border-line bg-white/80 shadow-sm backdrop-blur transition-[border-radius] duration-300 ${
+        on ? "rounded-3xl" : "rounded-[28px]"
+      }`}
+    >
+      <div className="flex items-center gap-3 p-1.5 pr-4">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label="压缩上传"
+          onClick={() => onChange(!on)}
+          className={`relative h-7 w-12 shrink-0 rounded-full border-2 border-ink transition-colors duration-300 ${on ? "bg-frog" : "bg-line"}`}
+        >
+          <span
+            className={`absolute top-1/2 h-5 w-5 -translate-y-1/2 rounded-full border-2 border-ink bg-white transition-all duration-300 ease-[cubic-bezier(0.3,1.5,0.5,1)] ${
+              on ? "left-[calc(100%-22px)]" : "left-[2px]"
+            }`}
+          />
+        </button>
+        <div className="flex min-w-0 flex-1 items-baseline gap-2 text-sm">
+          <span key={String(on)} className="fade-up shrink-0 font-semibold text-ink" style={{ animationDuration: "0.3s" }}>
+            {on ? "压缩上传" : "原图上传"}
+          </span>
+          <span className="truncate text-xs text-moss">{on ? "体积更小 · 拖动调节画质" : "保留原始画质与尺寸"}</span>
+        </div>
+      </div>
+
+      {/* Collapsible quality slider */}
+      <div className={`grid transition-all duration-400 ease-out ${on ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+        <div className="overflow-hidden">
+          <div className="px-4 pb-3.5 pt-1">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="text-moss">画质</span>
+              <span className="rounded-full bg-frog-soft px-2 py-0.5 font-mono font-semibold tabular-nums text-frog-deep">
+                {quality}%
               </span>
             </div>
-          </div>
-          {/* 动作按钮区 */}
-          <div className="flex items-center gap-2 flex-shrink-0">
-            {/* 清除全部 */}
-            <button
-              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition active:scale-95"
-              type="button"
-              onClick={handleClear}
-            >
-              <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path>
-              </svg>
-              <span>清空</span>
-            </button>
-            {/* 一键开始上传 */}
-            <button
-              className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-apple-blue hover:bg-apple-blueHover text-white text-xs font-semibold shadow-lg shadow-blue-500/30 transition transform active:scale-95 ${uploading || selectedFiles.length === 0 ? 'opacity-50 pointer-events-none' : ''}`}
-              type="button"
-              onClick={() => handleUpload()}
-            >
-              <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20">
-                <path clipRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z" fillRule="evenodd"></path>
-              </svg>
-              <span>立即上传全部</span>
-            </button>
+            <input
+              type="range"
+              min={10}
+              max={100}
+              step={1}
+              value={quality}
+              tabIndex={on ? 0 : -1}
+              aria-label="压缩画质"
+              onChange={(e) => onQuality(Number(e.target.value))}
+              onDoubleClick={() => onQuality(50)}
+              className="quality-range w-full"
+              style={{ "--val": `${((quality - 10) / 90) * 100}%` }}
+            />
+            <div className="mt-1.5 flex justify-between text-[11px] text-moss/80">
+              <span>体积更小</span>
+              <span>更清晰</span>
+            </div>
           </div>
         </div>
-      </aside>
+      </div>
+    </div>
+  );
+}
 
-      {/* 页脚 */}
-      <footer className="mt-auto py-8 pb-24 text-center text-xs text-slate-400 dark:text-slate-500">
-        <div className="max-w-4xl mx-auto px-4 space-y-2">
-          <p>
-            Copyright © 2024 All rights reserved. 请勿上传违反中国法律的图片，违者后果自负。
-          </p>
-          <p className="flex items-center justify-center gap-2">
-            <span>基于 Cloudflare Pages</span>
-            <span>·</span>
-            <Link className="text-apple-blue hover:underline inline-flex items-center gap-1" href="https://github.com/x-dr/telegraph-Image" rel="noopener noreferrer" target="_blank">
-              <span>GitHub Telegraph-Image</span>
-              <svg className="w-3 h-3 inline" fill="currentColor" viewBox="0 0 20 20">
-                <path d="M11 3a1 1 0 100 2h2.586l-6.293 6.293a1 1 0 101.414 1.414L15 6.414V9a1 1 0 102 0V4a1 1 0 00-1-1h-5z"></path>
-                <path d="M5 5a2 2 0 00-2 2v8a2 2 0 002 2h8a2 2 0 002-2v-3a1 1 0 10-2 0v3H5V7h3a1 1 0 000-2H5z"></path>
+function UploadCard({ item, onCopy, onRetry, onOpen }) {
+  const [format, setFormat] = useState("url");
+  const r = 18;
+  const c = 2 * Math.PI * r;
+  const link = item.url || "";
+  const value =
+    format === "url"
+      ? link
+      : format === "md"
+        ? `![${item.name}](${link})`
+        : format === "html"
+          ? `<img src="${link}" alt="${item.name}" />`
+          : `[img]${link}[/img]`;
+  const label = format === "url" ? "链接" : format === "md" ? " Markdown" : format === "html" ? " HTML" : " BBCode";
+
+  const saved =
+    item.compressed && item.finalSize !== null ? Math.max(0, Math.round((1 - item.finalSize / item.originalSize) * 100)) : 0;
+
+  return (
+    <div className="card-in group overflow-hidden rounded-3xl border-2 border-ink/90 bg-white shadow-[0_4px_0_rgba(31,58,20,0.9)]">
+      <div className="relative aspect-[4/3] overflow-hidden border-b-2 border-ink/90 bg-frog-soft">
+        <img
+          src={item.previewUrl}
+          alt={item.name}
+          onClick={() => onOpen(item.previewUrl)}
+          className="h-full w-full cursor-zoom-in object-cover transition-all duration-700"
+          style={{
+            filter: item.done
+              ? "none"
+              : `blur(${12 - item.progress / 10}px) grayscale(${1 - item.progress / 100}) brightness(1.05)`,
+            transform: item.done ? "scale(1)" : "scale(1.08)",
+          }}
+        />
+
+        {!item.done && !item.error && (
+          <>
+            <div className="absolute inset-0 bg-frog-soft/30" />
+            <div className="scan-beam absolute left-0 right-0 h-1/3 bg-gradient-to-b from-transparent via-frog/45 to-transparent">
+              <div className="absolute bottom-1/2 left-0 right-0 h-[2px] bg-frog shadow-[0_0_14px_3px_rgba(155,210,60,0.8)]" />
+            </div>
+            <div className="absolute inset-0 grid place-items-center">
+              <div className="relative grid h-16 w-16 place-items-center rounded-full bg-white/90 shadow-lg backdrop-blur">
+                <svg viewBox="0 0 44 44" className="absolute inset-0 h-full w-full -rotate-90">
+                  <defs>
+                    <linearGradient id={`g-${item.id}`} x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#9bd23c" />
+                      <stop offset="100%" stopColor="#6ab4f5" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="22" cy="22" r={r} fill="none" stroke="#efeadb" strokeWidth="3.5" />
+                  <circle
+                    cx="22"
+                    cy="22"
+                    r={r}
+                    fill="none"
+                    stroke={`url(#g-${item.id})`}
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                    strokeDasharray={c}
+                    strokeDashoffset={c - (c * item.progress) / 100}
+                    style={{ transition: "stroke-dashoffset 140ms linear" }}
+                  />
+                </svg>
+                <span className="font-mono text-xs font-semibold tabular-nums text-ink">{Math.floor(item.progress)}%</span>
+              </div>
+            </div>
+            {item.compressed && item.finalSize === null && item.progress >= 20 && (
+              <span className="fade-up absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-[11px] font-medium text-frog-deep shadow">
+                正在压缩…
+              </span>
+            )}
+          </>
+        )}
+
+        {item.done && (
+          <>
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+              <div className="shine absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/70 to-transparent" />
+            </div>
+            <Burst />
+            {/* compression badge */}
+            <div className="pop absolute left-3 top-3" style={{ animationDelay: "0.15s" }}>
+              {item.compressed ? (
+                saved > 0 ? (
+                  <span className="flex items-center gap-1 rounded-full border-2 border-ink bg-sun px-2.5 py-0.5 text-xs font-bold text-ink shadow-[0_2px_0_#1f3a14]">
+                    <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 5v14M6 13l6 6 6-6" />
+                    </svg>
+                    {saved}%
+                    <span className="ml-0.5 font-medium opacity-60">· 画质 {item.quality}%</span>
+                  </span>
+                ) : (
+                  <span className="rounded-full border-2 border-ink bg-white px-2.5 py-0.5 text-xs font-semibold text-ink shadow-[0_2px_0_#1f3a14]">
+                    已是最优
+                  </span>
+                )
+              ) : (
+                <span className="rounded-full border-2 border-ink bg-sky px-2.5 py-0.5 text-xs font-bold text-white shadow-[0_2px_0_#1f3a14]">
+                  原图
+                </span>
+              )}
+            </div>
+            <div className="pop absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-full border-2 border-ink bg-frog shadow-[0_2px_0_#1f3a14]">
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="#1f3a14" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 12l5 5L20 7" />
               </svg>
-            </Link>
-          </p>
+            </div>
+          </>
+        )}
+
+        {item.error && (
+          <div className="absolute inset-0 grid place-items-center bg-blush/25">
+            <span className="pop rounded-full border-2 border-ink bg-blush px-3 py-1 text-xs font-bold text-ink shadow-[0_2px_0_#1f3a14]">
+              上传失败
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div className="p-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <p className="truncate text-sm font-semibold text-ink">{item.name}</p>
+          {item.done && item.compressed && item.finalSize !== null && saved > 0 ? (
+            <span className="fade-up flex shrink-0 items-center gap-1 font-mono text-[11px]">
+              <span className="text-moss line-through decoration-blush/70">{formatSize(item.originalSize)}</span>
+              <span className="text-moss">→</span>
+              <span className="font-semibold text-frog-deep">{formatSize(item.finalSize)}</span>
+            </span>
+          ) : (
+            <span className="shrink-0 font-mono text-[11px] text-moss">{formatSize(item.originalSize)}</span>
+          )}
         </div>
-      </footer>
+
+        {item.error ? (
+          <div className="fade-up mt-3">
+            <button
+              onClick={() => onRetry(item.id)}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-ink bg-frog py-2 text-sm font-semibold text-ink shadow-[0_3px_0_#1f3a14] transition hover:-translate-y-0.5 hover:shadow-[0_5px_0_#1f3a14] active:translate-y-[2px] active:shadow-[0_1px_0_#1f3a14]"
+            >
+              重新上传
+            </button>
+          </div>
+        ) : item.done ? (
+          <div className="fade-up mt-3">
+            {item.compressed && saved > 0 && (
+              <div className="mb-3 flex items-center gap-2">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-frog-soft">
+                  <div
+                    className="h-full rounded-full bg-frog transition-[width] duration-1000 ease-out"
+                    style={{ width: `${100 - saved}%` }}
+                  />
+                </div>
+                <span className="shrink-0 text-[11px] text-moss">
+                  体积为原图 <b className="font-semibold text-ink">{100 - saved}%</b>
+                </span>
+              </div>
+            )}
+            <div className="mb-2 flex gap-1 rounded-xl bg-cream p-0.5 text-[11px] font-medium">
+              {(["url", "md", "html", "bbcode"]).map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setFormat(f)}
+                  className={`flex-1 rounded-[10px] py-1 transition ${
+                    format === f ? "bg-frog text-ink shadow-sm" : "text-moss hover:text-ink"
+                  }`}
+                >
+                  {f === "url" ? "URL" : f === "md" ? "Markdown" : f === "html" ? "HTML" : "BBCode"}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => onCopy(value, label)}
+              className="flex w-full items-center gap-2 rounded-xl border border-line bg-cream/60 px-2.5 py-2 text-left transition hover:border-frog hover:bg-frog-soft/50 active:scale-[0.98]"
+            >
+              <span className="flex-1 truncate font-mono text-[11px] text-moss">{value}</span>
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-frog-deep" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+              </svg>
+            </button>
+          </div>
+        ) : (
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-frog-soft">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-frog via-sky to-sun transition-[width] duration-150"
+              style={{ width: `${item.progress}%` }}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Burst() {
+  const [parts] = useState(() =>
+    Array.from({ length: 24 }, (_, i) => {
+      const angle = (i / 24) * Math.PI * 2 + Math.random() * 0.3;
+      const dist = 60 + Math.random() * 70;
+      return {
+        dx: Math.cos(angle) * dist,
+        dy: Math.sin(angle) * dist,
+        size: 5 + Math.random() * 6,
+        color: COLORS[i % COLORS.length],
+        delay: Math.random() * 0.08,
+        round: Math.random() > 0.35,
+      };
+    }),
+  );
+  return (
+    <div className="pointer-events-none absolute inset-0">
+      {parts.map((p, i) => (
+        <span
+          key={i}
+          className="particle absolute left-1/2 top-1/2"
+          style={{
+            width: p.size,
+            height: p.size,
+            background: p.color,
+            borderRadius: p.round ? "9999px" : "2px",
+            animationDelay: `${p.delay}s`,
+            "--dx": `${p.dx}px`,
+            "--dy": `${p.dy}px`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function LoginModal({ onClose, onSuccess, onError }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!username.trim() || !password) {
+      onError("请输入用户名和密码");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const result = await signIn("credentials", {
+        redirect: false,
+        username: username.trim(),
+        password,
+      });
+      if (result?.error) {
+        onError("用户名或密码错误，请核对后再登录");
+        setSubmitting(false);
+      } else {
+        onSuccess();
+      }
+    } catch (err) {
+      onError("登录请求异常，请稍后重试");
+      setSubmitting(false);
+    }
+  };
+
+  const field =
+    "w-full rounded-2xl border-2 border-line bg-cream/60 px-4 py-3 text-sm text-ink outline-none transition placeholder:text-moss/70 focus:border-frog focus:bg-white";
+
+  return (
+    <div className="fixed inset-0 z-40 grid place-items-center p-6">
+      <div className="fade-up absolute inset-0 bg-ink/25 backdrop-blur-sm" style={{ animationDuration: "0.25s" }} onClick={onClose} />
+      <form
+        onSubmit={handleSubmit}
+        className="modal-in relative w-full max-w-sm rounded-[28px] border-2 border-ink bg-white p-7 pt-14 shadow-[0_6px_0_#1f3a14]"
+      >
+        <img src="/logo.png" alt="" className="absolute -top-12 left-1/2 h-24 w-24 -translate-x-1/2" />
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="关闭"
+          className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-full text-moss transition hover:bg-cream hover:text-ink"
+        >
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+        <h2 className="text-center text-xl font-bold tracking-tight text-ink">欢迎回来</h2>
+        <p className="mt-1 text-center text-sm text-moss">登录后可管理你的全部图片</p>
+
+        <div className="mt-6 space-y-3">
+          <input
+            type="text"
+            required
+            autoFocus
+            autoComplete="username"
+            placeholder="用户名"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            className={field}
+          />
+          <input
+            type="password"
+            required
+            autoComplete="current-password"
+            placeholder="密码"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className={field}
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="mt-5 w-full rounded-2xl border-2 border-ink bg-frog py-3 text-sm font-bold text-ink shadow-[0_3px_0_#1f3a14] transition hover:-translate-y-0.5 hover:shadow-[0_5px_0_#1f3a14] active:translate-y-[2px] active:shadow-[0_1px_0_#1f3a14] disabled:opacity-60"
+        >
+          {submitting ? "登录中…" : "登录"}
+        </button>
+        <p className="mt-4 text-center text-xs text-moss">
+          还没有账号？<span className="font-semibold text-frog-deep">联系站长开通</span>
+        </p>
+      </form>
     </div>
   );
 }

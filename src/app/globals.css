@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -137,5 +138,276 @@ body {
 
 /* 鼠标悬停在滑块上的样式 */
 .overflow-container::-webkit-scrollbar-thumb:hover {
-  background-color: #555; /* 设置滑块悬停时的背景色 */
+  background-color: #555; /* 设置滑块悬停时的样式 */
+}
+
+
+/* ===== pixdrop 极简图床首页设计稿（Figma Make 1:1 还原） ===== */
+/* 设计稿字体：Inter + JetBrains Mono（仅作用于首页根节点，不影响后台/登录页） */
+.pixdrop-root {
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 点阵网格背景 */
+.dot-grid {
+  background-image: radial-gradient(circle, rgba(31, 58, 20, 0.12) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 30%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 30%, transparent 100%);
+}
+
+/* 拖拽区旋转彩虹描边 */
+@property --angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+.zone-border {
+  background: conic-gradient(
+    from var(--angle),
+    #9bd23c,
+    #6ab4f5,
+    #fbc843,
+    #f7a08f,
+    #9bd23c
+  );
+  animation: spin-angle 3s linear infinite;
+}
+@keyframes spin-angle {
+  to {
+    --angle: 360deg;
+  }
+}
+
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.float-y {
+  animation: float-y 3.2s ease-in-out infinite;
+}
+
+@keyframes ripple {
+  from {
+    transform: scale(0.6);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+.ripple {
+  animation: ripple 1.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+
+@keyframes card-in {
+  0% {
+    opacity: 0;
+    transform: translateY(40px) scale(0.6) rotate(-6deg);
+    filter: blur(8px);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.03) rotate(1deg);
+    filter: blur(0);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0);
+  }
+}
+.card-in {
+  animation: card-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@keyframes scan {
+  0% {
+    top: -30%;
+  }
+  100% {
+    top: 110%;
+  }
+}
+.scan-beam {
+  animation: scan 1.3s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+}
+
+@keyframes particle {
+  0% {
+    transform: translate(-50%, -50%) translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(0);
+    opacity: 0;
+  }
+}
+.particle {
+  animation: particle 0.9s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0);
+  }
+  60% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.pop {
+  animation: pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+@keyframes shine {
+  from {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  to {
+    transform: translateX(220%) skewX(-20deg);
+  }
+}
+.shine {
+  animation: shine 0.9s ease-out 0.1s both;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fade-up {
+  animation: fade-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.modal-in {
+  animation: modal-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+
+@keyframes toast-in {
+  0% {
+    opacity: 0;
+    transform: translateX(120%);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(-6px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+.toast-in {
+  animation: toast-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateX(120%);
+  }
+}
+.toast-out {
+  animation: toast-out 0.3s ease-in both;
+}
+
+@keyframes hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  30% {
+    transform: translateY(-14px) scale(0.96, 1.04);
+  }
+  55% {
+    transform: translateY(0) scale(1.06, 0.94);
+  }
+}
+.hop {
+  animation: hop 0.7s cubic-bezier(0.3, 0.7, 0.4, 1) infinite;
+}
+
+/* 压缩画质滑块 */
+.quality-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+}
+.quality-range::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 9999px;
+  border: 2px solid #1f3a14;
+  background: linear-gradient(90deg, #9bd23c var(--val), #f4efdd var(--val));
+}
+.quality-range::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  border: 2px solid #1f3a14;
+  background: linear-gradient(90deg, #9bd23c var(--val), #f4efdd var(--val));
+}
+.quality-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 9999px;
+  border: 2px solid #1f3a14;
+  background: #fff;
+  box-shadow: 0 2px 0 #1f3a14;
+  transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.quality-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  border: 2px solid #1f3a14;
+  background: #fff;
+  box-shadow: 0 2px 0 #1f3a14;
+}
+.quality-range:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+.quality-range:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+  background: #fbc843;
+}
+.quality-range:focus-visible {
+  outline: none;
+}
+.quality-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 2px 0 #1f3a14, 0 0 0 4px rgba(155, 210, 60, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pixdrop-root *,
+  .pixdrop-root *::before,
+  .pixdrop-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
